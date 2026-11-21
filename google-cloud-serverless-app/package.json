@@ -1,0 +1,14 @@
+{
+  "name": "google-cloud-serverless-app",
+  "version": "1.0.0",
+  "description": "Simple Cloud Run service built with Google Antigravity",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "news": "node news.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "rss-parser": "^3.13.0"
+  }
+}

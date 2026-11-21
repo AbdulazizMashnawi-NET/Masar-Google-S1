@@ -1,0 +1,113 @@
+# ==========================================
+# Sensitive Information & Credentials
+# ==========================================
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.env
+
+# Google Cloud & Service Account Keys
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!firebase.json
+*key*.json
+*credentials*.json
+*service-account*.json
+*secret*.json
+client_secret*.json
+gcp-key*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.pkcs12
+secrets/
+credentials/
+
+# Application Default Credentials / Token caches
+.gcloud/
+adc.json
+credentials.db
+
+# ==========================================
+# Python
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Testing & Coverage
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# ==========================================
+# Node.js & Web
+# ==========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-debug.log*
+
+# ==========================================
+# Operating System & IDE Files
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Terraform / Infrastructure
+# ==========================================
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+.terraform/
+.terraform.lock.hcl
