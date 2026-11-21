@@ -6,8 +6,12 @@
 .env.*
 !.env.example
 *.env
+*.env.local
+*.env.development.local
+*.env.test.local
+*.env.production.local
 
-# Google Cloud & Service Account Keys
+# Google Cloud, Firebase & Service Account Keys
 *.json
 !package.json
 !package-lock.json
@@ -16,21 +20,69 @@
 *key*.json
 *credentials*.json
 *service-account*.json
+*serviceAccount*.json
 *secret*.json
 client_secret*.json
 gcp-key*.json
+serviceAccountKey.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Certificates & Private Keys
 *.pem
 *.key
 *.p12
 *.pfx
 *.pkcs12
+*.crt
+*.cer
+*.der
+*.csr
+*.gpg
+*.asc
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+
+# Credentials & Secrets Directories
 secrets/
 credentials/
+private/
+certs/
 
 # Application Default Credentials / Token caches
 .gcloud/
+gcloud/
 adc.json
 credentials.db
+*token*.json
+*.token
+.auth/
+
+# Streamlit Secrets
+.streamlit/secrets.toml
+.streamlit/
+
+# ==========================================
+# Logs & Databases
+# ==========================================
+*.log
+logs/
+*.sqlite
+*.sqlite3
+*.db
+*.sdb
+*.dump
+
+# ==========================================
+# Ingestion, Data & Uploads
+# ==========================================
+uploads/
+quarantine/
+processed/
+raw-documents*/
 
 # ==========================================
 # Python
@@ -111,6 +163,8 @@ desktop.ini
 *.tfvars.json
 .terraform/
 .terraform.lock.hcl
+docker-compose.override.yml
+*.override.yml
 
 # ==========================================
 # AI Agents & Skills
@@ -119,4 +173,3 @@ skills/
 **/skills/
 .agents/
 **/.agents/
-
