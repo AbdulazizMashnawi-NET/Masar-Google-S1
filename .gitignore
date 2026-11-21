@@ -111,3 +111,12 @@ desktop.ini
 *.tfvars.json
 .terraform/
 .terraform.lock.hcl
+
+# ==========================================
+# AI Agents & Skills
+# ==========================================
+skills/
+**/skills/
+.agents/
+**/.agents/
+
