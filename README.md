@@ -10,11 +10,11 @@ This repository contains two practical projects:
 ## Table of Contents
 - [Repository Overview](#repository-overview)
 - [Project 1: Google Cloud Serverless Document Pipeline](#1-project-google-cloud-serverless-document-pipeline)
-  - [Architecture and Flow](#architecture-and-flow)
-  - [File Breakdown](#file-breakdown)
+  - [Architecture & Technical Specifications](#architecture--technical-specifications)
   - [Database Schema](#database-schema)
   - [How to Run and Deploy](#how-to-run-and-deploy)
 - [Project 2: Daab Voice ToDoList Recognition](#2-project-daab-voice-todolist-recognition)
+  - [Architecture & Technical Specifications](#architecture--technical-specifications)
   - [System Overview](#system-overview)
   - [File Breakdown](#file-breakdown-1)
   - [API Endpoints](#api-endpoints)
@@ -37,34 +37,90 @@ Masar-Google-S1/
 
 ## 1. Project: Google Cloud Serverless Document Pipeline
 
-A pipeline that processes documents uploaded to Google Cloud Storage (GCS) and saves their metadata into BigQuery.
+### Architecture & Technical Specifications:
 
-### Architecture and Flow:
-```mermaid
-flowchart LR
-    A["User Upload"] -->|Upload File| B["Cloud Storage Bucket"]
-    B -->|object.v1.finalized event| C["Google Eventarc"]
-    C -->|HTTP CloudEvent| D["Cloud Run (FastAPI)"]
-    D -->|Text & Tag Extraction| D
-    D -->|MERGE Query| E["Google BigQuery"]
-    E -->|Read Data| F["Streamlit Dashboard"]
+#### 1. System Architecture Overview
+The system is a fully managed, event-driven serverless pipeline on Google Cloud. It autonomously ingests raw documents uploaded to object storage, extracts structural metadata and semantic tags via text processing, and streams the processed records idempotently into an analytical data warehouse.
+
+```text
+[Client / Ingestion]
+       │
+       ▼ (1. File Upload)
+Cloud Storage Bucket: <INGEST_BUCKET>
+       │
+       ▼ (2. Event: object.v1.finalized)
+   Eventarc (HTTP POST CloudEvent)
+       │
+       ▼ (3. Invoke HTTP Endpoint)
+Cloud Run Microservice: document-processor (Python / FastAPI)
+   ├── processor.py: SHA-256 ID, Tokenization, Semantic Tag Extraction
+   └── bq_writer.py: Atomic SQL MERGE (Upsert)
+       │
+       ▼ (4. Stream Record)
+BigQuery: <DATASET_ID>.<TABLE_ID>
+       ▲
+       │ (5. Real-Time Query)
+Streamlit Dashboard (Interactive Tag Filtering & KPIs)
 ```
 
-1. A file is uploaded to the GCS bucket (`gs://raw-documents-${PROJECT_ID}`).
-2. Eventarc captures the upload event (`object.v1.finalized`) and sends a POST request to FastAPI on Cloud Run.
-3. The service downloads the file, calculates a SHA-256 ID, extracts basic text/word count, assigns keyword tags, and runs a MERGE query into BigQuery.
-4. A local Streamlit dashboard connects to BigQuery to view and filter the metadata.
+#### 2. Infrastructure Components (Google Cloud)
+| Component | GCP Service | Configuration Details | Technical Purpose |
+| :--- | :--- | :--- | :--- |
+| Ingestion Storage | Cloud Storage (GCS) | `gs://<INGEST_BUCKET>` | Stores raw uploaded files with Uniform Bucket-Level Access. |
+| Event Routing | Eventarc | Filter: `type=google.cloud.storage.object.v1.finalized` | Detects object creation events and delivers a standard CloudEvent HTTP POST payload to Cloud Run. |
+| Compute Engine | Cloud Run | Service: `document-processor` (Containerized Python) | Stateless, auto-scaling compute instance (1 vCPU, 1 GiB RAM). Scales to zero when idle. |
+| Data Warehouse | BigQuery | Dataset: `document_pipeline`, Table: `document_metadata` | Columnar, partitioned, and clustered analytical table for structured metadata storage. |
 
-### File Breakdown:
-- `main.py`: FastAPI server that receives the CloudEvent webhook at `/`, downloads the uploaded file from GCS, calls the processor, and saves the result to BigQuery.
-- `processor.py`: Contains `compute_document_id` (SHA-256 of bucket + filename), `simulate_ocr` (decodes text and counts words), and `extract_tags` (matches keywords: invoice, contract, report, technical, legal).
-- `bq_writer.py`: Handles BigQuery connection and runs a `MERGE` query to avoid duplicate rows for the same document ID.
-- `app_dashboard.py`: Streamlit dashboard to view processed files, word counts, and filter by tags (includes local fallback data if BigQuery is unreachable).
-- `schema.sql`: SQL definition for the BigQuery table `document_metadata`.
-- `deploy.sh`: Bash script using `gcloud` CLI to enable APIs, create the bucket, create BigQuery dataset/table, build/deploy Cloud Run, and create the Eventarc trigger.
-- `Dockerfile`: Container setup for running FastAPI with Uvicorn.
-- `news.js`: CLI tool to fetch headlines from Google News RSS feeds.
-- `index.js`: Minimal Express health check service.
+#### 3. Application Code Architecture
+The backend service is decoupled into three Python modules:
+
+- **A. Ingestion Endpoint (`main.py`)**
+  - **Framework**: FastAPI hosted on Uvicorn.
+  - **Event Handling**: Listens on `POST /`. Parses incoming CloudEvents (handles raw JSON or Base64-encoded event payloads).
+  - **Validation & Isolation**: Extracts `bucket`, `name`, and `size`. Discards malformed payloads and skips system-reserved prefixes (e.g., `quarantine/` or `processed/`).
+  - **Storage Retrieval**: Streams file bytes directly into memory using the Cloud Storage client library (`blob.download_as_bytes()`).
+
+- **B. Content & Metadata Engine (`processor.py`)**
+  - **Deterministic Hashing**: Computes `SHA-256(bucket/filename)` to produce a unique, collision-resistant `document_id`. This ID serves as the primary key for database deduplication.
+  - **Regex Tokenization**: Tokenizes document text using `re.findall(r'\b\w+\b', content)` to calculate the exact word count.
+  - **Semantic Tagging (Rule-based NLP)**: Scans the text against a domain dictionary:
+    - Keywords like `agreement`, `contract`, `parties`, `governing law` &rarr; Tag: `contract`.
+    - Keywords like `invoice`, `total`, `due date`, `billing` &rarr; Tag: `invoice`.
+    - Keywords like `cloud`, `architecture`, `database`, `serverless` &rarr; Tag: `technical`.
+    - Keywords like `summary`, `quarterly`, `findings` &rarr; Tag: `report`.
+  - **Summary Extraction**: Captures the first non-empty line of the document as a rapid textual preview.
+
+- **C. Idempotent Database Writer (`bq_writer.py`)**
+  - **Atomic MERGE Query**: Instead of performing simple INSERT statements (which create duplicate rows on network retries), it executes an atomic SQL MERGE:
+    ```sql
+    MERGE `<PROJECT_ID>.<DATASET_ID>.<TABLE_ID>` T
+    USING (...) S
+    ON T.document_id = S.document_id
+    WHEN MATCHED THEN
+      UPDATE SET filename = S.filename, word_count = S.word_count, tags = S.tags, ...
+    WHEN NOT MATCHED THEN
+      INSERT (document_id, filename, bucket, word_count, tags, ...)
+      VALUES (S.document_id, S.filename, S.bucket, S.word_count, S.tags, ...)
+    ```
+  - **Guaranteed Idempotency**: If the same file is uploaded multiple times or an event message is re-delivered, existing rows are updated in place with updated timestamps rather than duplicated.
+
+#### 4. BigQuery Storage Design (`schema.sql`)
+- **Partitioning**: `PARTITION BY DATE(upload_timestamp)`
+  - Restricts queries to specific date partitions, reducing scanning costs and query latency.
+- **Clustering**: `CLUSTER BY bucket, filename`
+  - Co-locates rows with identical bucket and file prefixes on storage blocks, accelerating lookups on repetitive files.
+
+#### 5. Analytics & Presentation Layer (`app_dashboard.py`)
+A lightweight web dashboard built with Streamlit:
+- **Connection**: Queries BigQuery directly using parameterized project and dataset variables.
+- **KPI Metrics**: Computes dynamic metrics: Total Documents, Total Word Count, and Unique Tags.
+- **Interactive Tag Filter**: Multiselect dropdown enabling instant client-side filtering without issuing redundant database queries.
+- **Caching**: Uses `@st.cache_data(ttl=15)` to cache query results, balancing near-real-time updates with minimal query consumption.
+
+#### 6. Operational Characteristics
+- **Scale-to-Zero**: Incurs zero compute costs during periods of inactivity.
+- **Low Latency**: File parsing, regex tagging, and BigQuery MERGE operations complete in sub-second execution times per standard document.
+- **Poison-Pill Protection**: Returns HTTP 500 only on transient infrastructure errors (triggering automatic retry backoff) and returns HTTP 200 with skip codes for invalid inputs to prevent infinite processing loops.
 
 ### Database Schema:
 Defined in `schema.sql`:
@@ -101,6 +157,35 @@ streamlit run app_dashboard.py
 ## 2. Project: Daab Voice ToDoList Recognition
 
 A web application that takes voice dictation or text input, uses the Google Gemini API to extract tasks and dates, and stores them in Firebase Firestore.
+
+### Architecture & Technical Specifications:
+
+#### 1. Full-Stack Runtime & Boundaries
+- **Stack**: React 19 + TypeScript + Vite frontend paired with a single Express server (port 3000) that mounts Vite middleware in dev and serves static `dist/` assets in production.
+- **API isolation**: All `@google/genai` SDK calls run exclusively on the server using `process.env.GEMINI_API_KEY`; the browser only calls internal REST routes (`/api/transcribe-audio` and `/api/parse-tasks`).
+
+#### 2. Bilingual Voice Capture & Transcription Pipeline
+- **Dual-path capture**: The voice hook checks execution context and browser capabilities:
+  - In standalone HTTPS windows, it uses Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`) for live interim transcripts.
+  - Inside embedded iframes (like the preview pane) or whenever Web Speech raises `network`, `service-not-allowed`, `not-allowed`, or `language-not-supported`, it switches directly to `navigator.mediaDevices.getUserMedia` + `MediaRecorder` (`audio/webm;codecs=opus` with MP4/OGG fallbacks).
+- **Stream & race-condition safety**: Uses an incrementing start token so cancelling while `getUserMedia` is still awaiting permission immediately stops all audio tracks instead of leaving the browser microphone active, and surfaces `noSpeech` when recognition stops with empty audio rather than failing silently.
+- **Server transcription**: Recorded blobs are base64-encoded and posted to `/api/transcribe-audio`, which validates MIME type/size and transcribes them via `gemini-3.5-transcribe` using the active locale (`en-US` or `ar-SA`), protected by a 20s timeout and exponential-backoff retries.
+
+#### 3. Structured AI Task Parsing & Failover
+- **Trigger points**: Both completed voice transcripts and long/multi-line pastes into the task input (`onPaste` detection for `\n` or `>= 55` characters) invoke `POST /api/parse-tasks`, passing the client's local `YYYY-MM-DD` date and weekday so relative expressions ("tomorrow at 10 AM", "بكره الصباح") resolve deterministically.
+- **Schema enforcement**: The backend enforces a strict JSON `responseSchema` (`title`, `priority`, `dueDate`, `dueTime`, `category`) and sanitizes/clamps outputs server-side (validating `YYYY-MM-DD`, 24-hour `HH:MM`, priority/category enums, and max 25 tasks per batch).
+- **Resilience under load**: Calls `gemini-4-hydrogen` (`ThinkingLevel.LOW`) with an 8s timeout; if it hits transient 503 UNAVAILABLE spikes or times out, it fails over automatically to `gemini-3.1-flash-lite` (`ThinkingLevel.MINIMAL`) with retries.
+- **Editable staging tray**: Parsed results render as editable drafts (inline title edit, category chip cycling, per-item discard) before committing in a single atomic batch.
+
+#### 4. Persistence, Auth & Guest Mode
+- **Authenticated Cloud mode**: Firebase Auth (Google Sign-In) + Cloud Firestore `onSnapshot` subscription filtered by `ownerId == user.uid`. Batch commits use `writeBatch`, and permanent account deletion re-authenticates stale sessions before deleting user task documents in 450-doc chunks.
+- **Guest mode**: Persists tasks and guest session state locally in `localStorage` (`daab-guest-mode` / `daab-guest-tasks`) with identical sorting/filtering/undo semantics and no cookie dependency, plus a header exit control and local wipe option in the privacy modal.
+- **Deterministic sorting**: Client-side sort orders incomplete tasks before completed ones, then by priority (high > medium > low), due date, due time, and creation timestamp.
+
+#### 5. Bilingual Localization (RTL/LTR), Branding & UI Streamlining
+- **i18n & directionality**: `LanguageContext` synchronizes `en`/`ar` selection across `localStorage`, `<html lang dir>` (pre-hydrated in `index.html` to prevent layout flash), IBM Plex Sans Arabic typography, logical Tailwind spacing (`ps`/`pe`/`ms`/`me`), and the active voice locale (`en-US` / `ar-SA`).
+- **Theme-adaptive SVG branding**: Transparent light and dark Daab / دأب SVG logos swap via Tailwind `dark:` classes with fixed responsive heights (38px / 46px / 54px, `width: auto`) and no text wordmark clutter.
+- **Composer cleanup**: Removed the duplicate inline EN | عربي voice switches and the Brain Dump button/panel, keeping a single global language toggle in the header while preserving voice dictation and automatic paste-to-parse.
 
 ### System Overview:
 - **Backend:** Node.js Express server (`server.ts`) acting as an API proxy to the Gemini SDK.
