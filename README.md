@@ -1,22 +1,24 @@
 # Masar-Google-S1
-> Cloud-Native Serverless & Multimodal Generative AI Engineering Repository — Google Track (Phase 1)
+> Google Track (Phase 1) - Project Repository
 
-This repository contains two production-grade projects demonstrating modern cloud architectures, serverless event-driven processing, and multimodal generative AI on **Google Cloud Platform (GCP)** and the **Google Gemini ecosystem**.
+This repository contains two practical projects:
+1. Google Cloud Serverless Document Pipeline (Python / GCP)
+2. Daab Voice ToDoList Recognition (React / Node / Gemini / Firebase)
 
 ---
 
 ## Table of Contents
 - [Repository Overview](#repository-overview)
 - [Project 1: Google Cloud Serverless Document Pipeline](#1-project-google-cloud-serverless-document-pipeline)
-  - [Event-Driven Architecture](#event-driven-architecture)
-  - [Cloud Services & Pipeline Components](#cloud-services--pipeline-components)
-  - [Data Schema & Idempotency in BigQuery](#data-schema--idempotency-in-bigquery)
-  - [Deployment & Dashboard](#deployment--dashboard)
+  - [Architecture and Flow](#architecture-and-flow)
+  - [File Breakdown](#file-breakdown)
+  - [Database Schema](#database-schema)
+  - [How to Run and Deploy](#how-to-run-and-deploy)
 - [Project 2: Daab Voice ToDoList Recognition](#2-project-daab-voice-todolist-recognition)
-  - [Technical Architecture](#technical-architecture-of-daab)
-  - [Tech Stack](#tech-stack-daab)
-  - [Core Capabilities](#core-capabilities)
-  - [Local Setup & Execution](#local-setup--execution-daab)
+  - [System Overview](#system-overview)
+  - [File Breakdown](#file-breakdown-1)
+  - [API Endpoints](#api-endpoints)
+  - [How to Run](#how-to-run)
 
 ---
 
@@ -24,74 +26,71 @@ This repository contains two production-grade projects demonstrating modern clou
 
 ```text
 Masar-Google-S1/
-├── google-cloud-serverless-app/       # Event-Driven Document Pipeline (Cloud Run + Eventarc + BigQuery)
-├── Daab-Voice-TodoList-Recognition/   # Multimodal Voice-Driven Task Manager (React 19 + Gemini + Firebase)
-├── .gitignore                         # Comprehensive credentials & secrets exclusion file
+├── google-cloud-serverless-app/       # Document processing pipeline (Cloud Run, Eventarc, BigQuery)
+├── Daab-Voice-TodoList-Recognition/   # Voice task manager (React 19, Express, Gemini API, Firebase)
+├── .gitignore                         # Git ignore file
 ├── .gitattributes                     # Git attributes configuration
-└── LICENSE                            # Project License
+└── LICENSE                            # License
 ```
 
 ---
 
-## 1. Project: `Google Cloud Serverless Document Pipeline`
+## 1. Project: Google Cloud Serverless Document Pipeline
 
-A cloud-native, event-driven document processing and ingestion architecture running on **Google Cloud Platform (GCP)**. It continuously captures documents uploaded to Cloud Storage, extracts content metadata, and streams analytics directly into BigQuery.
+A pipeline that processes documents uploaded to Google Cloud Storage (GCS) and saves their metadata into BigQuery.
 
-### Event-Driven Architecture:
+### Architecture and Flow:
 ```mermaid
 flowchart LR
-    A["User / System\nDocument Upload"] -->|Upload Object| B["Cloud Storage Bucket\n(raw-documents-${PROJECT_ID})"]
-    B -->|Event: object.v1.finalized| C["Google Eventarc\nEvent Router"]
-    C -->|HTTP CloudEvent Delivery| D["Cloud Run Microservice\n(FastAPI / Python)"]
-    D -->|Simulated OCR / Text Analysis\nSHA-256 Hashing| D
-    D -->|Idempotent MERGE SQL| E["Google BigQuery\n(document_metadata)"]
-    E -->|Real-time Analytics Query| F["Streamlit Dashboard\n(app_dashboard.py)"]
+    A["User Upload"] -->|Upload File| B["Cloud Storage Bucket"]
+    B -->|object.v1.finalized event| C["Google Eventarc"]
+    C -->|HTTP CloudEvent| D["Cloud Run (FastAPI)"]
+    D -->|Text & Tag Extraction| D
+    D -->|MERGE Query| E["Google BigQuery"]
+    E -->|Read Data| F["Streamlit Dashboard"]
 ```
 
-### Cloud Services & Pipeline Components:
+1. A file is uploaded to the GCS bucket (`gs://raw-documents-${PROJECT_ID}`).
+2. Eventarc captures the upload event (`object.v1.finalized`) and sends a POST request to FastAPI on Cloud Run.
+3. The service downloads the file, calculates a SHA-256 ID, extracts basic text/word count, assigns keyword tags, and runs a MERGE query into BigQuery.
+4. A local Streamlit dashboard connects to BigQuery to view and filter the metadata.
 
-1. **Ingestion Bucket (Cloud Storage):**
-   - Configured with Uniform Bucket-Level Access (`gs://raw-documents-${PROJECT_ID}`).
-2. **Event Router (Google Eventarc):**
-   - Listens for `google.cloud.storage.object.v1.finalized` events and triggers the Cloud Run processing container with standard HTTP CloudEvents.
-3. **Processing Engine (Cloud Run - FastAPI):**
-   - Containerized Python 3.11 service ([`main.py`](google-cloud-serverless-app/main.py), [`processor.py`](google-cloud-serverless-app/processor.py)).
-   - Computes deterministic, unique document IDs using **SHA-256** (`compute_document_id`).
-   - Performs simulated OCR / text extraction, metadata extraction, latency benchmarking, and domain tagging (`invoice`, `contract`, `report`, `technical`, `legal`).
-4. **Analytics Warehouse (Google BigQuery):**
-   - Managed via [`bq_writer.py`](google-cloud-serverless-app/bq_writer.py).
-   - Executes parameterized `MERGE` statements to guarantee **idempotency**, preventing duplicate records during at-least-once message delivery.
-5. **Interactive Dashboard (Streamlit):**
-   - Standalone analytical dashboard ([`app_dashboard.py`](google-cloud-serverless-app/app_dashboard.py)) connecting directly to BigQuery.
-   - Surfaces aggregate metrics (total files, word count volume, unique tag distribution) with dynamic tag-filtering and automatic data refresh.
-6. **Utility Services:**
-   - [`news.js`](google-cloud-serverless-app/news.js): Fast Node.js CLI to parse and stream Google News RSS feeds across various technology categories.
-   - [`index.js`](google-cloud-serverless-app/index.js): Lightweight Node.js Cloud Run health check service.
+### File Breakdown:
+- `main.py`: FastAPI server that receives the CloudEvent webhook at `/`, downloads the uploaded file from GCS, calls the processor, and saves the result to BigQuery.
+- `processor.py`: Contains `compute_document_id` (SHA-256 of bucket + filename), `simulate_ocr` (decodes text and counts words), and `extract_tags` (matches keywords: invoice, contract, report, technical, legal).
+- `bq_writer.py`: Handles BigQuery connection and runs a `MERGE` query to avoid duplicate rows for the same document ID.
+- `app_dashboard.py`: Streamlit dashboard to view processed files, word counts, and filter by tags (includes local fallback data if BigQuery is unreachable).
+- `schema.sql`: SQL definition for the BigQuery table `document_metadata`.
+- `deploy.sh`: Bash script using `gcloud` CLI to enable APIs, create the bucket, create BigQuery dataset/table, build/deploy Cloud Run, and create the Eventarc trigger.
+- `Dockerfile`: Container setup for running FastAPI with Uvicorn.
+- `news.js`: CLI tool to fetch headlines from Google News RSS feeds.
+- `index.js`: Minimal Express health check service.
 
-### Data Schema & Idempotency in BigQuery:
-Defined in [`schema.sql`](google-cloud-serverless-app/schema.sql):
-- `document_id`: STRING (Deterministic SHA-256 primary hash key)
-- `filename`: STRING (Original filename)
-- `bucket`: STRING (Source GCS bucket name)
-- `content_type`: STRING (MIME type)
-- `file_size_bytes`: INT64 (Payload size)
-- `word_count`: INT64 (Extracted word count)
-- `tags`: ARRAY<STRING> (Domain classification tags)
-- `extracted_summary`: STRING (Text snippet summary)
-- `upload_timestamp`: TIMESTAMP (Original upload timestamp)
-- `processed_at`: TIMESTAMP (Pipeline processing completion timestamp)
-- `processing_latency_ms`: FLOAT64 (End-to-end processing latency)
-- `pipeline_version`: STRING (Semantic pipeline version)
+### Database Schema:
+Defined in `schema.sql`:
+- `document_id`: STRING (SHA-256 hash)
+- `filename`: STRING
+- `bucket`: STRING
+- `content_type`: STRING
+- `file_size_bytes`: INT64
+- `word_count`: INT64
+- `tags`: ARRAY<STRING>
+- `extracted_summary`: STRING
+- `upload_timestamp`: TIMESTAMP
+- `processed_at`: TIMESTAMP
+- `processing_latency_ms`: FLOAT64
+- `pipeline_version`: STRING
 
-### Deployment & Dashboard:
-Deploy the entire GCP infrastructure using the automated shell script:
+### How to Run and Deploy:
+
+Deploy to GCP:
 ```bash
 cd google-cloud-serverless-app
 chmod +x deploy.sh
 ./deploy.sh
 ```
 
-Run the Streamlit analytics dashboard locally:
+Run Streamlit Dashboard locally:
 ```bash
 pip install -r requirements.txt
 streamlit run app_dashboard.py
@@ -99,42 +98,41 @@ streamlit run app_dashboard.py
 
 ---
 
-## 2. Project: `Daab Voice ToDoList Recognition`
+## 2. Project: Daab Voice ToDoList Recognition
 
-An intelligent, multimodal voice-operated task management application that translates spoken natural language commands into structured actionable tasks using **Google Gemini AI**, synced in real time across devices using **Cloud Firestore**.
+A web application that takes voice dictation or text input, uses the Google Gemini API to extract tasks and dates, and stores them in Firebase Firestore.
 
-### Technical Architecture of Daab:
-1. **Frontend Presentation Layer:** Built on **React 19** and **TypeScript**, bundled with **Vite**. UI styling and fluid micro-interactions are driven by **Tailwind CSS v4** and **Motion (Framer Motion)** with **Lucide React** iconography.
-2. **AI & Speech Ingestion Layer:**
-   - Audio stream capture via the Web Audio / Speech API.
-   - Direct integration with Google's latest multimodal models using the official `@google/genai` SDK.
-   - Natural Language Understanding (NLU) to perform zero-shot extraction: parsing task titles, contextual descriptions, calculated due dates, priority tiers (low/medium/high), and relevant tags.
-3. **Cloud State & Persistence Layer:**
-   - Real-time cloud synchronization backed by **Cloud Firestore**.
-   - Session authentication managed via **Firebase Authentication**.
-   - Strict server-side access control enforced via [`firestore.rules`](Daab-Voice-TodoList-Recognition/firestore.rules).
-4. **Internationalization (i18n):** Native bilingual support for both Arabic and English with dialect-resilient prompt structures.
+### System Overview:
+- **Backend:** Node.js Express server (`server.ts`) acting as an API proxy to the Gemini SDK.
+- **Frontend:** React 19 SPA built with TypeScript, Vite, Tailwind CSS, and Framer Motion.
+- **Database & Auth:** Firebase Firestore for storing tasks in real time, and Firebase Auth for user sessions.
+- **Languages:** Supports Arabic and English input.
 
-### Tech Stack (Daab):
-- **Core:** React 19, TypeScript, Vite
-- **Styling & Animation:** Tailwind CSS v4, Motion (Framer Motion), Lucide React
-- **AI Engine:** Google Gemini API (`@google/genai`)
-- **Backend & Cloud Services:** Node.js Express server (`server.ts`), Firebase SDK v13 (Firestore, Auth)
-- **Tooling:** tsx, ESLint 10
+### File Breakdown:
+- `server.ts`: Express backend. Handles audio transcription and task parsing via Google GenAI SDK.
+- `src/App.tsx`: Main React component managing task list state, views, and modals.
+- `src/firebase.ts`: Initializes Firebase app, Firestore, and Auth.
+- `src/hooks/useVoiceRecorder.ts`: Handles audio capture in the browser using the MediaRecorder API.
+- `src/hooks/useTasks.ts`: Firestore CRUD hooks (create, update, delete, sync tasks per user).
+- `src/components/TaskComposer.tsx`: Input bar for typing tasks or recording voice notes.
+- `src/components/TaskList.tsx` & `TaskCard.tsx`: Renders tasks with priority badges, categories, and due dates.
+- `firestore.rules`: Security rules ensuring users can only read and write their own documents.
 
-### Local Setup & Execution (Daab):
+### API Endpoints:
+- `POST /api/transcribe-audio`: Receives audio base64, sends it to Gemini (`gemini-3.5-transcribe`), and returns the transcribed text.
+- `POST /api/parse-tasks`: Takes raw text or voice transcript, sends it to Gemini with system instructions and a structured JSON schema, and returns a list of tasks with:
+  - `title`: Extracted actionable task name.
+  - `priority`: `low`, `medium`, or `high`.
+  - `dueDate`: Calculated `YYYY-MM-DD` date relative to current date.
+  - `dueTime`: Extracted `HH:MM` time.
+  - `category`: `work`, `finance`, `health`, or `personal`.
+
+### How to Run:
 ```bash
-# 1. Navigate to the project directory
 cd Daab-Voice-TodoList-Recognition
-
-# 2. Install dependencies
 npm install
-
-# 3. Configure environment variables
 cp .env.example .env.local
-# Open .env.local and populate GEMINI_API_KEY and your Firebase credentials
-
-# 4. Start the development server
+# Set GEMINI_API_KEY and Firebase variables in .env.local
 npm run dev
 ```
 
