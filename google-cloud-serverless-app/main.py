@@ -14,7 +14,9 @@ logger = logging.getLogger("document-pipeline")
 
 app = FastAPI(title="Serverless Document Processing Pipeline", version="1.0.0")
 
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT_PLACEHOLDER")
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
+if not PROJECT_ID:
+    raise RuntimeError("GOOGLE_CLOUD_PROJECT is required")
 storage_client = storage.Client()
 
 @app.get("/health")

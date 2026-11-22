@@ -10,7 +10,10 @@ st.set_page_config(
     layout="wide"
 )
 
-PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT_PLACEHOLDER")
+PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT")
+if not PROJECT_ID:
+    st.error("GOOGLE_CLOUD_PROJECT is required")
+    st.stop()
 DATASET_ID = "document_pipeline"
 TABLE_ID = "document_metadata"
 

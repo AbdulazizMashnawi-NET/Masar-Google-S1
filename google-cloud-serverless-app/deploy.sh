@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-PROJECT_ID="GOOGLE_CLOUD_PROJECT_PLACEHOLDER"
+PROJECT_ID="${GOOGLE_CLOUD_PROJECT:?Set GOOGLE_CLOUD_PROJECT before deploying}"
 REGION="europe-west1"
 BUCKET_NAME="raw-documents-${PROJECT_ID}"
 SERVICE_NAME="document-processor"
@@ -25,7 +25,7 @@ gcloud run deploy ${SERVICE_NAME} \
   --source . \
   --region ${REGION} \
   --set-env-vars GOOGLE_CLOUD_PROJECT=${PROJECT_ID},BIGQUERY_DATASET=document_pipeline,BIGQUERY_TABLE=document_metadata \
-  --allow-unauthenticated
+  --no-allow-unauthenticated
 
 echo "=== 6. Creating Eventarc Trigger ==="
 gcloud eventarc triggers create gcs-doc-trigger \
