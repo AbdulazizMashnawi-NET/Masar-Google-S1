@@ -1,32 +1,31 @@
-# Masar-Google-S1 🚀
+# Masar-Google-S1
 > Cloud-Native Serverless & Multimodal Generative AI Engineering Repository — Google Track (Phase 1)
 
 This repository contains two production-grade projects demonstrating modern cloud architectures, serverless event-driven processing, and multimodal generative AI on **Google Cloud Platform (GCP)** and the **Google Gemini ecosystem**.
 
 ---
 
-## 📑 Table of Contents
+## Table of Contents
 - [Repository Overview](#repository-overview)
-- [Project 1: Daab Voice ToDoList Recognition](#1-project-daab-voice-todolist-recognition)
-  - [Technical Architecture](#technical-architecture-of-daab)
-  - [Tech Stack](#tech-stack-daab)
-  - [Core Capabilities](#core-capabilities)
-  - [Local Setup & Execution](#local-setup--execution-daab)
-- [Project 2: Google Cloud Serverless Document Pipeline](#2-project-google-cloud-serverless-document-pipeline)
+- [Project 1: Google Cloud Serverless Document Pipeline](#1-project-google-cloud-serverless-document-pipeline)
   - [Event-Driven Architecture](#event-driven-architecture)
   - [Cloud Services & Pipeline Components](#cloud-services--pipeline-components)
   - [Data Schema & Idempotency in BigQuery](#data-schema--idempotency-in-bigquery)
   - [Deployment & Dashboard](#deployment--dashboard)
-- [Security & Sensitive Data Management](#security--sensitive-data-management)
+- [Project 2: Daab Voice ToDoList Recognition](#2-project-daab-voice-todolist-recognition)
+  - [Technical Architecture](#technical-architecture-of-daab)
+  - [Tech Stack](#tech-stack-daab)
+  - [Core Capabilities](#core-capabilities)
+  - [Local Setup & Execution](#local-setup--execution-daab)
 
 ---
 
-## 📁 Repository Overview
+## Repository Overview
 
 ```text
 Masar-Google-S1/
-├── Daab-Voice-TodoList-Recognition/   # Multimodal Voice-Driven Task Manager (React 19 + Gemini + Firebase)
 ├── google-cloud-serverless-app/       # Event-Driven Document Pipeline (Cloud Run + Eventarc + BigQuery)
+├── Daab-Voice-TodoList-Recognition/   # Multimodal Voice-Driven Task Manager (React 19 + Gemini + Firebase)
 ├── .gitignore                         # Comprehensive credentials & secrets exclusion file
 ├── .gitattributes                     # Git attributes configuration
 └── LICENSE                            # Project License
@@ -34,48 +33,7 @@ Masar-Google-S1/
 
 ---
 
-## 1. Project: `Daab Voice ToDoList Recognition`
-
-An intelligent, multimodal voice-operated task management application that translates spoken natural language commands into structured actionable tasks using **Google Gemini AI**, synced in real time across devices using **Cloud Firestore**.
-
-### Technical Architecture of Daab:
-1. **Frontend Presentation Layer:** Built on **React 19** and **TypeScript**, bundled with **Vite**. UI styling and fluid micro-interactions are driven by **Tailwind CSS v4** and **Motion (Framer Motion)** with **Lucide React** iconography.
-2. **AI & Speech Ingestion Layer:**
-   - Audio stream capture via the Web Audio / Speech API.
-   - Direct integration with Google's latest multimodal models using the official `@google/genai` SDK.
-   - Natural Language Understanding (NLU) to perform zero-shot extraction: parsing task titles, contextual descriptions, calculated due dates, priority tiers (low/medium/high), and relevant tags.
-3. **Cloud State & Persistence Layer:**
-   - Real-time cloud synchronization backed by **Cloud Firestore**.
-   - Session authentication managed via **Firebase Authentication**.
-   - Strict server-side access control enforced via [`firestore.rules`](Daab-Voice-TodoList-Recognition/firestore.rules).
-4. **Internationalization (i18n):** Native bilingual support for both Arabic and English with dialect-resilient prompt structures.
-
-### Tech Stack (Daab):
-- **Core:** React 19, TypeScript, Vite
-- **Styling & Animation:** Tailwind CSS v4, Motion (Framer Motion), Lucide React
-- **AI Engine:** Google Gemini API (`@google/genai`)
-- **Backend & Cloud Services:** Node.js Express server (`server.ts`), Firebase SDK v13 (Firestore, Auth)
-- **Tooling:** tsx, ESLint 10
-
-### Local Setup & Execution (Daab):
-```bash
-# 1. Navigate to the project directory
-cd Daab-Voice-TodoList-Recognition
-
-# 2. Install dependencies
-npm install
-
-# 3. Configure environment variables
-cp .env.example .env.local
-# Open .env.local and populate GEMINI_API_KEY and your Firebase credentials
-
-# 4. Start the development server
-npm run dev
-```
-
----
-
-## 2. Project: `Google Cloud Serverless Document Pipeline`
+## 1. Project: `Google Cloud Serverless Document Pipeline`
 
 A cloud-native, event-driven document processing and ingestion architecture running on **Google Cloud Platform (GCP)**. It continuously captures documents uploaded to Cloud Storage, extracts content metadata, and streams analytics directly into BigQuery.
 
@@ -141,15 +99,45 @@ streamlit run app_dashboard.py
 
 ---
 
-## 🔒 Security & Sensitive Data Management
+## 2. Project: `Daab Voice ToDoList Recognition`
 
-All sensitive secrets and environment-specific credentials are strictly managed and excluded from version control via [`.gitignore`](.gitignore):
-- **Cloud & Service Account Credentials:** Wildcard exclusions for `*service-account*.json`, `*credentials*.json`, `*key*.json`, `serviceAccountKey.json`, and `.gcloud/adc.json`.
-- **Application Secrets:** Exclusions for `.env`, `.env.*`, and `.streamlit/secrets.toml`.
-- **Cryptographic Keys & SSH:** Blocking `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa`, and `id_ed25519`.
-- **Temporary Uploads & Data Artifacts:** Isolation for `quarantine/`, `processed/`, `uploads/`, and temporary sync buckets.
-- **AI Agent Skill Repositories:** Exclusion for `skills/`, `.agents/`, and local testing caches.
+An intelligent, multimodal voice-operated task management application that translates spoken natural language commands into structured actionable tasks using **Google Gemini AI**, synced in real time across devices using **Cloud Firestore**.
+
+### Technical Architecture of Daab:
+1. **Frontend Presentation Layer:** Built on **React 19** and **TypeScript**, bundled with **Vite**. UI styling and fluid micro-interactions are driven by **Tailwind CSS v4** and **Motion (Framer Motion)** with **Lucide React** iconography.
+2. **AI & Speech Ingestion Layer:**
+   - Audio stream capture via the Web Audio / Speech API.
+   - Direct integration with Google's latest multimodal models using the official `@google/genai` SDK.
+   - Natural Language Understanding (NLU) to perform zero-shot extraction: parsing task titles, contextual descriptions, calculated due dates, priority tiers (low/medium/high), and relevant tags.
+3. **Cloud State & Persistence Layer:**
+   - Real-time cloud synchronization backed by **Cloud Firestore**.
+   - Session authentication managed via **Firebase Authentication**.
+   - Strict server-side access control enforced via [`firestore.rules`](Daab-Voice-TodoList-Recognition/firestore.rules).
+4. **Internationalization (i18n):** Native bilingual support for both Arabic and English with dialect-resilient prompt structures.
+
+### Tech Stack (Daab):
+- **Core:** React 19, TypeScript, Vite
+- **Styling & Animation:** Tailwind CSS v4, Motion (Framer Motion), Lucide React
+- **AI Engine:** Google Gemini API (`@google/genai`)
+- **Backend & Cloud Services:** Node.js Express server (`server.ts`), Firebase SDK v13 (Firestore, Auth)
+- **Tooling:** tsx, ESLint 10
+
+### Local Setup & Execution (Daab):
+```bash
+# 1. Navigate to the project directory
+cd Daab-Voice-TodoList-Recognition
+
+# 2. Install dependencies
+npm install
+
+# 3. Configure environment variables
+cp .env.example .env.local
+# Open .env.local and populate GEMINI_API_KEY and your Firebase credentials
+
+# 4. Start the development server
+npm run dev
+```
 
 ---
 
-**Developed for the Google Cloud & AI Track — Season 1 (S1)** 🌟
+**Developed for the Google Cloud & AI Track — Season 1 (S1)**
