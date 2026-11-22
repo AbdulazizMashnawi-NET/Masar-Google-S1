@@ -153,6 +153,8 @@ desktop.ini
 *.swp
 *.swo
 *~
+Masar-Google-S1/
+
 
 # ==========================================
 # Terraform / Infrastructure
