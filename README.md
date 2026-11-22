@@ -1,9 +1,10 @@
 # Masar-Google-S1
 > Google Track (Phase 1) - Project Repository
 
-This repository contains two practical projects:
+This repository contains two practical projects and one project currently in progress:
 1. Google Cloud Serverless Document Pipeline (Python / GCP)
 2. Daab Voice ToDoList Recognition (React / Node / Gemini / Firebase)
+3. Project 3 - In Progress
 
 ---
 
@@ -20,6 +21,7 @@ This repository contains two practical projects:
   - [File Breakdown](#file-breakdown)
   - [API Endpoints](#api-endpoints)
   - [How to Run](#how-to-run)
+- [Project 3: In Progress](#3-project-3-in-progress)
 
 ---
 
@@ -234,6 +236,14 @@ cp .env.example .env.local
 # Set GEMINI_API_KEY and Firebase variables in .env.local
 npm run dev
 ```
+
+---
+
+## 3. Project 3: In Progress
+
+**Status:** In Progress
+
+Project scope and implementation details will be added as development progresses.
 
 ---
 
