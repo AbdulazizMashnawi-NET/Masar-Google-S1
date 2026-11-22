@@ -60,6 +60,22 @@ credentials.db
 *token*.json
 *.token
 .auth/
+.netrc
+.npmrc
+.pypirc
+.envrc
+.direnv/
+
+# Cloud CLI credentials and local configuration
+.aws/
+.azure/
+.kube/
+.config/gcloud/
+application_default_credentials.json
+firebase-debug.log*
+firebase-debug.*.log*
+.firebase/
+emulator-data/
 
 # Streamlit Secrets
 .streamlit/secrets.toml
