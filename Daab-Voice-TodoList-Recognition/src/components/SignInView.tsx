@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldCheck, UserCheck } from 'lucide-react';
 import { useFirebase } from '../context/FirebaseContext';
 import { useLanguage } from '../context/LanguageContext';
 import { AmbientOrbs } from './AmbientOrbs';
@@ -9,7 +9,7 @@ import { PrivacyAndAccountModal } from './PrivacyAndAccountModal';
 import { ThemeToggle } from './ThemeToggle';
 
 export function SignInView() {
-  const { signInWithGoogle, signingIn, authError, clearAuthError } = useFirebase();
+  const { signInWithGoogle, enterGuestMode, signingIn, authError, clearAuthError } = useFirebase();
   const { lang, t } = useLanguage();
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
@@ -112,11 +112,11 @@ export function SignInView() {
                 </ul>
               </div>
 
-              <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800">
+              <div className="mt-8 pt-6 border-t border-slate-100 dark:border-slate-800 space-y-3">
                 {authError && (
                   <div
                     role="alert"
-                    className="mb-4 p-3 text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 rounded-lg flex items-center justify-between gap-3"
+                    className="mb-1 p-3 text-sm text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900/60 rounded-lg flex items-center justify-between gap-3"
                   >
                     <span>{authError}</span>
                     <button
@@ -155,6 +155,26 @@ export function SignInView() {
                   </svg>
                   <span>{signingIn ? t.signIn.connectingGoogle : t.signIn.continueGoogle}</span>
                 </button>
+
+                <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                  <span>{t.signIn.orDivider}</span>
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={enterGuestMode}
+                  disabled={signingIn}
+                  className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-medium text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/70 rounded-lg hover:bg-blue-100/80 dark:hover:bg-blue-900/50 hover:border-blue-300 dark:hover:border-blue-700 disabled:opacity-60 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 min-h-[44px] whitespace-nowrap"
+                >
+                  <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{t.signIn.tryGuest}</span>
+                </button>
+
+                <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {t.signIn.guestHint}
+                </p>
               </div>
             </div>
           </section>

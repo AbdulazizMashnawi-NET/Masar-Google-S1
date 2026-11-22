@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { LogOut, Menu } from 'lucide-react';
+import { LogOut, Menu, UserCheck } from 'lucide-react';
 import { useFirebase } from '../context/FirebaseContext';
 import { useLanguage } from '../context/LanguageContext';
 import type { TaskViewFilter } from '../types/task';
@@ -24,11 +24,14 @@ export function TopHeader({
   menuButtonRef,
   onOpenAccountSettings,
 }: TopHeaderProps) {
-  const { user, signOutUser } = useFirebase();
+  const { user, isGuest, signOutUser } = useFirebase();
   const { t } = useLanguage();
   const [avatarFailed, setAvatarFailed] = useState(false);
 
-  const displayName = user?.displayName || user?.email || t.header.accountFallback;
+  const guestActive = isGuest && !user;
+  const displayName = guestActive
+    ? t.header.guestName
+    : user?.displayName || user?.email || t.header.accountFallback;
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -70,7 +73,14 @@ export function TopHeader({
           aria-label={t.header.accountSettingsAria}
           className="hidden sm:flex items-center gap-2.5 min-w-0 px-2 py-1 rounded-[12px] hover:bg-slate-900/5 dark:hover:bg-white/10 motion-reduce:transition-none min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
-          {user?.photoURL && !avatarFailed ? (
+          {guestActive ? (
+            <div
+              aria-hidden="true"
+              className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-950/70 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0"
+            >
+              <UserCheck className="w-4 h-4" />
+            </div>
+          ) : user?.photoURL && !avatarFailed ? (
             <img
               src={user.photoURL}
               alt={displayName}
@@ -90,10 +100,17 @@ export function TopHeader({
             <div className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate max-w-[160px]">
               {displayName}
             </div>
-            {user?.email && user.displayName && (
-              <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
-                {user.email}
+            {guestActive ? (
+              <div className="text-xs text-blue-600 dark:text-blue-400 truncate max-w-[160px]">
+                {t.header.guestBadge}
               </div>
+            ) : (
+              user?.email &&
+              user.displayName && (
+                <div className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+                  {user.email}
+                </div>
+              )
             )}
           </div>
         </button>
@@ -107,7 +124,9 @@ export function TopHeader({
             className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 rtl:rotate-180 shrink-0"
             aria-hidden="true"
           />
-          <span className="hidden sm:inline">{t.header.signOut}</span>
+          <span className="hidden sm:inline">
+            {guestActive ? t.header.exitGuest : t.header.signOut}
+          </span>
         </button>
       </div>
     </header>

@@ -8,10 +8,10 @@ import { usePointerGlass } from './hooks/usePointerGlass';
 
 function AppContent() {
   usePointerGlass();
-  const { user, authReady } = useFirebase();
+  const { user, isGuest, authReady } = useFirebase();
   const { t } = useLanguage();
 
-  if (!authReady) {
+  if (!authReady && !isGuest) {
     return (
       <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] transition-colors motion-reduce:transition-none">
         <div className="text-center space-y-3">
@@ -22,7 +22,7 @@ function AppContent() {
     );
   }
 
-  return user ? <TaskWorkspace /> : <SignInView />;
+  return user || isGuest ? <TaskWorkspace /> : <SignInView />;
 }
 
 export default function App() {

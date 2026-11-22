@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ShieldCheck, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
 import { useFirebase } from '../context/FirebaseContext';
 import { useLanguage } from '../context/LanguageContext';
+import { GUEST_TASKS_CLEARED_EVENT, GUEST_TASKS_STORAGE_KEY } from '../hooks/useTasks';
 
 interface PrivacyAndAccountModalProps {
   open: boolean;
@@ -14,25 +15,29 @@ export function PrivacyAndAccountModal({
   initialTab = 'privacy',
   onClose,
 }: PrivacyAndAccountModalProps) {
-  const { user, deleteAccountAndData } = useFirebase();
+  const { user, isGuest, deleteAccountAndData } = useFirebase();
   const { t } = useLanguage();
   const [tab, setTab] = useState<'privacy' | 'account'>(initialTab);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [guestClearedMsg, setGuestClearedMsg] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const guestActive = isGuest && !user;
 
   useEffect(() => {
     if (open) {
-      setTab(user ? initialTab : 'privacy');
+      setTab(user || guestActive ? initialTab : 'privacy');
       setConfirmingDelete(false);
       setDeleteError(null);
+      setGuestClearedMsg(false);
       const timer = window.setTimeout(() => {
         closeButtonRef.current?.focus();
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [open, initialTab, user]);
+  }, [open, initialTab, user, guestActive]);
 
   useEffect(() => {
     if (!open) return;
@@ -61,6 +66,16 @@ export function PrivacyAndAccountModal({
     }
   };
 
+  const handleClearGuestData = () => {
+    try {
+      window.localStorage.removeItem(GUEST_TASKS_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures
+    }
+    window.dispatchEvent(new Event(GUEST_TASKS_CLEARED_EVENT));
+    setGuestClearedMsg(true);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]"
@@ -87,7 +102,7 @@ export function PrivacyAndAccountModal({
               id="privacy-modal-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate"
             >
-              {user ? t.privacyModal.titleSignedIn : t.privacyModal.titleSignedOut}
+              {user || guestActive ? t.privacyModal.titleSignedIn : t.privacyModal.titleSignedOut}
             </h2>
           </div>
 
@@ -103,7 +118,7 @@ export function PrivacyAndAccountModal({
           </button>
         </div>
 
-        {user && (
+        {(user || guestActive) && (
           <div className="px-6 pt-4 flex items-center gap-2 border-b border-slate-200/70 dark:border-white/10 pb-3">
             <button
               type="button"
@@ -125,7 +140,7 @@ export function PrivacyAndAccountModal({
                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/10'
               }`}
             >
-              {t.privacyModal.deleteAccountTab}
+              {guestActive ? t.header.guestBadge : t.privacyModal.deleteAccountTab}
             </button>
           </div>
         )}
@@ -154,6 +169,39 @@ export function PrivacyAndAccountModal({
                 <p className="mt-1">{t.privacyModal.retentionBody}</p>
               </div>
             </>
+          ) : guestActive ? (
+            <div className="space-y-4">
+              <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-start gap-3">
+                <UserCheck
+                  className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="text-sm text-blue-900 dark:text-blue-100">
+                  <p className="font-semibold">{t.privacyModal.guestNoteTitle}</p>
+                  <p className="mt-1 text-blue-800 dark:text-blue-200">
+                    {t.privacyModal.guestNoteBody}
+                  </p>
+                </div>
+              </div>
+
+              {guestClearedMsg && (
+                <div
+                  role="status"
+                  className="p-3 text-sm text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900/60 rounded-lg"
+                >
+                  {t.privacyModal.clearedGuestDataMsg}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleClearGuestData}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-red-700 dark:text-red-300 bg-white dark:bg-slate-800 border border-red-300 dark:border-red-800 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/60 motion-reduce:transition-none min-h-[44px] whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>{t.privacyModal.clearGuestDataBtn}</span>
+              </button>
+            </div>
           ) : (
             <div className="space-y-4">
               <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 flex items-start gap-3">

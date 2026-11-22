@@ -10,12 +10,17 @@ import {
 import { collection, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 
+const GUEST_MODE_STORAGE_KEY = 'daab-guest-mode';
+
 interface FirebaseContextValue {
   user: User | null;
+  isGuest: boolean;
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
+  enterGuestMode: () => void;
+  exitGuestMode: () => void;
   signOutUser: () => Promise<void>;
   deleteAccountAndData: () => Promise<{ ok: boolean; error?: string }>;
   clearAuthError: () => void;
@@ -23,8 +28,18 @@ interface FirebaseContextValue {
 
 const FirebaseContext = createContext<FirebaseContextValue | null>(null);
 
+function getInitialGuestMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(GUEST_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [isGuest, setIsGuest] = useState<boolean>(getInitialGuestMode);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -34,6 +49,14 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       auth,
       (nextUser) => {
         setUser(nextUser);
+        if (nextUser) {
+          setIsGuest(false);
+          try {
+            window.localStorage.removeItem(GUEST_MODE_STORAGE_KEY);
+          } catch {
+            // Ignore storage access failures
+          }
+        }
         setAuthReady(true);
       },
       (error) => {
@@ -45,11 +68,31 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     return () => unsubscribe();
   }, []);
 
+  const enterGuestMode = () => {
+    setAuthError(null);
+    setIsGuest(true);
+    try {
+      window.localStorage.setItem(GUEST_MODE_STORAGE_KEY, 'true');
+    } catch {
+      // Ignore storage access failures
+    }
+  };
+
+  const exitGuestMode = () => {
+    setIsGuest(false);
+    try {
+      window.localStorage.removeItem(GUEST_MODE_STORAGE_KEY);
+    } catch {
+      // Ignore storage access failures
+    }
+  };
+
   const signInWithGoogle = async () => {
     setSigningIn(true);
     setAuthError(null);
     try {
       await signInWithPopup(auth, googleProvider);
+      exitGuestMode();
     } catch (error) {
       const code =
         typeof error === 'object' && error !== null && 'code' in error
@@ -81,8 +124,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
   const signOutUser = async () => {
     setAuthError(null);
+    if (isGuest && !user) {
+      exitGuestMode();
+      return;
+    }
     try {
       await signOut(auth);
+      exitGuestMode();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Failed to sign out.');
     }
@@ -176,10 +224,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     <FirebaseContext.Provider
       value={{
         user,
+        isGuest,
         authReady,
         signingIn,
         authError,
         signInWithGoogle,
+        enterGuestMode,
+        exitGuestMode,
         signOutUser,
         deleteAccountAndData,
         clearAuthError,

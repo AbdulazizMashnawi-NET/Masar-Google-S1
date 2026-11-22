@@ -8,7 +8,6 @@ import {
 import {
   Calendar,
   Clock,
-  FileText,
   Loader2,
   Mic,
   Plus,
@@ -61,8 +60,6 @@ export function TaskComposer({
   const [submitting, setSubmitting] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  const [brainDumpOpen, setBrainDumpOpen] = useState(false);
-  const [brainDumpText, setBrainDumpText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [parsedDrafts, setParsedDrafts] = useState<TaskInput[]>([]);
@@ -82,8 +79,6 @@ export function TaskComposer({
       try {
         const extracted = await parseTasksWithAI(cleaned);
         setParsedDrafts(extracted);
-        setBrainDumpText('');
-        setBrainDumpOpen(false);
       } catch (err) {
         setParseError(
           err instanceof Error ? err.message : t.composer.parseFallbackError
@@ -98,7 +93,6 @@ export function TaskComposer({
   const {
     supported: voiceSupported,
     language: voiceLang,
-    setLanguage: setVoiceLang,
     mode: voiceMode,
     listening,
     transcribing,
@@ -237,41 +231,7 @@ export function TaskComposer({
             />
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div
-              role="group"
-              aria-label={t.composer.voiceLangGroupAria}
-              className="hidden sm:flex items-center p-0.5 rounded-[12px] bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80"
-            >
-              <button
-                type="button"
-                onClick={() => setVoiceLang('en-US')}
-                disabled={listening}
-                aria-pressed={voiceLang === 'en-US'}
-                className={`px-2 py-1.5 text-[11px] font-semibold rounded-[10px] min-h-[36px] whitespace-nowrap ${
-                  voiceLang === 'en-US'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => setVoiceLang('ar-SA')}
-                disabled={listening}
-                aria-pressed={voiceLang === 'ar-SA'}
-                className={`px-2 py-1.5 text-[11px] font-semibold rounded-[10px] min-h-[36px] whitespace-nowrap ${
-                  voiceLang === 'ar-SA'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                عربي
-              </button>
-            </div>
-
-            <div className="relative shrink-0">
+          <div className="relative shrink-0">
               {listening && (
                 <span
                   aria-hidden="true"
@@ -312,7 +272,6 @@ export function TaskComposer({
                   </>
                 )}
               </button>
-            </div>
           </div>
         </div>
 
@@ -380,68 +339,16 @@ export function TaskComposer({
                 className="px-2.5 py-2 text-base sm:text-xs font-mono tabular-nums text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-slate-300 dark:hover:border-slate-600 focus:border-blue-600 dark:focus:border-blue-500 focus:outline-none min-h-[44px]"
               />
             </div>
-
-            <div className="flex sm:hidden items-center p-0.5 rounded-[10px] bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80">
-              <button
-                type="button"
-                onClick={() => setVoiceLang('en-US')}
-                disabled={listening}
-                className={`px-2 py-1 text-[11px] font-semibold rounded-[8px] min-h-[38px] ${
-                  voiceLang === 'en-US'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => setVoiceLang('ar-SA')}
-                disabled={listening}
-                className={`px-2 py-1 text-[11px] font-semibold rounded-[8px] min-h-[38px] ${
-                  voiceLang === 'ar-SA'
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                عربي
-              </button>
-            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (title.trim().length > 0 && !brainDumpOpen) {
-                  void runSmartParse(title);
-                } else {
-                  setBrainDumpOpen((prev) => !prev);
-                  setParseError(null);
-                }
-              }}
-              disabled={parsing || transcribing || listening}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/70 rounded-lg hover:bg-blue-100/80 dark:hover:bg-blue-900/50 disabled:opacity-60 whitespace-nowrap min-h-[44px]"
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {title.trim().length > 0 && !brainDumpOpen
-                  ? t.composer.smartParse
-                  : brainDumpOpen
-                    ? t.composer.closeBrainDump
-                    : t.composer.brainDump}
-              </span>
-            </button>
-
-            <button
-              type="submit"
-              disabled={submitting || parsing || transcribing}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-500 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-600 hover:shadow-md hover:shadow-blue-600/20 disabled:opacity-60 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 whitespace-nowrap shrink-0 min-h-[44px]"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>{submitting ? t.composer.addingTask : t.composer.addTask}</span>
-            </button>
-          </div>
+          <button
+            type="submit"
+            disabled={submitting || parsing || transcribing}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-500 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-600 hover:shadow-md hover:shadow-blue-600/20 disabled:opacity-60 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400 whitespace-nowrap shrink-0 min-h-[44px]"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>{submitting ? t.composer.addingTask : t.composer.addTask}</span>
+          </button>
         </div>
       </form>
 
@@ -495,45 +402,6 @@ export function TaskComposer({
         >
           <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
           <span>{transcribing ? t.composer.transcribing : t.composer.parsing}</span>
-        </div>
-      )}
-
-      {brainDumpOpen && (
-        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-              <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              <span>{t.composer.brainDumpHeader}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setBrainDumpOpen(false)}
-              aria-label={t.composer.closeBrainDumpAria}
-              className="w-11 h-11 -my-2 -me-2 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-          <textarea
-            dir="auto"
-            rows={4}
-            value={brainDumpText}
-            maxLength={5000}
-            onChange={(e) => setBrainDumpText(e.target.value)}
-            placeholder={t.composer.brainDumpPlaceholder}
-            className="w-full px-3 py-2.5 text-base sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg focus:border-blue-600 dark:focus:border-blue-500 focus:outline-none"
-          />
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => void runSmartParse(brainDumpText)}
-              disabled={parsing || !brainDumpText.trim()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-600 dark:bg-blue-500 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-600 disabled:opacity-60 min-h-[44px] whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{parsing ? t.composer.parsingBtn : t.composer.parseIntoTasks}</span>
-            </button>
-          </div>
         </div>
       )}
 

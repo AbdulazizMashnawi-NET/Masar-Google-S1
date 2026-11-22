@@ -30,6 +30,10 @@ import {
   type TaskViewFilter,
 } from '../types/task';
 
+export const GUEST_TASKS_STORAGE_KEY = 'daab-guest-tasks';
+export const GUEST_TASKS_CLEARED_EVENT = 'daab-guest-tasks-cleared';
+const GUEST_OWNER_ID = 'guest-local-user';
+
 const PRIORITY_RANK: Record<TaskPriority, number> = {
   high: 0,
   medium: 1,
@@ -50,6 +54,13 @@ function normalizeCategory(raw: unknown): TaskCategory {
   return 'personal';
 }
 
+function normalizePriority(raw: unknown): TaskPriority {
+  if (raw === 'high' || raw === 'medium' || raw === 'low') {
+    return raw;
+  }
+  return 'medium';
+}
+
 function normalizeDueTime(raw: unknown): string | null {
   if (typeof raw === 'string' && TASK_CONSTRAINTS.DUE_TIME_PATTERN.test(raw)) {
     return raw;
@@ -57,8 +68,80 @@ function normalizeDueTime(raw: unknown): string | null {
   return null;
 }
 
+function sortTasks(list: Task[]): Task[] {
+  return [...list].sort((a, b) => {
+    if (a.completed !== b.completed) {
+      return a.completed ? 1 : -1;
+    }
+    if (!a.completed) {
+      const pDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      if (pDiff !== 0) {
+        return pDiff;
+      }
+      if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
+        return a.dueDate.localeCompare(b.dueDate);
+      }
+      if (a.dueDate && !b.dueDate) {
+        return -1;
+      }
+      if (!a.dueDate && b.dueDate) {
+        return 1;
+      }
+      if (a.dueTime && b.dueTime && a.dueTime !== b.dueTime) {
+        return a.dueTime.localeCompare(b.dueTime);
+      }
+      return b.createdAtMs - a.createdAtMs;
+    }
+    return b.updatedAtMs - a.updatedAtMs;
+  });
+}
+
+function readGuestTasks(): Task[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(GUEST_TASKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const normalized: Task[] = parsed
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item): Task => ({
+        id: typeof item.id === 'string' ? item.id : `guest-${Math.random().toString(36).slice(2)}`,
+        ownerId: GUEST_OWNER_ID,
+        title: typeof item.title === 'string' ? item.title : '',
+        completed: Boolean(item.completed),
+        priority: normalizePriority(item.priority),
+        dueDate: typeof item.dueDate === 'string' ? item.dueDate : null,
+        dueTime: normalizeDueTime(item.dueTime),
+        category: normalizeCategory(item.category),
+        createdAtMs: typeof item.createdAtMs === 'number' ? item.createdAtMs : Date.now(),
+        updatedAtMs: typeof item.updatedAtMs === 'number' ? item.updatedAtMs : Date.now(),
+      }))
+      .filter((t) => t.title.trim().length > 0);
+    return sortTasks(normalized);
+  } catch {
+    return [];
+  }
+}
+
+function writeGuestTasks(tasks: Task[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GUEST_TASKS_STORAGE_KEY, JSON.stringify(tasks));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function makeGuestTaskId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `guest-${crypto.randomUUID()}`;
+  }
+  return `guest-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function useTasks() {
-  const { user, authReady } = useFirebase();
+  const { user, isGuest, authReady } = useFirebase();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -70,6 +153,20 @@ export function useTasks() {
   }
 
   useEffect(() => {
+    if (isGuest && !user) {
+      setTasks(readGuestTasks());
+      setLoading(false);
+      setActionError(null);
+
+      const handleCleared = () => {
+        setTasks([]);
+      };
+      window.addEventListener(GUEST_TASKS_CLEARED_EVENT, handleCleared);
+      return () => {
+        window.removeEventListener(GUEST_TASKS_CLEARED_EVENT, handleCleared);
+      };
+    }
+
     if (!authReady) {
       return;
     }
@@ -114,33 +211,7 @@ export function useTasks() {
           };
         });
 
-        nextTasks.sort((a, b) => {
-          if (a.completed !== b.completed) {
-            return a.completed ? 1 : -1;
-          }
-          if (!a.completed) {
-            const pDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-            if (pDiff !== 0) {
-              return pDiff;
-            }
-            if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) {
-              return a.dueDate.localeCompare(b.dueDate);
-            }
-            if (a.dueDate && !b.dueDate) {
-              return -1;
-            }
-            if (!a.dueDate && b.dueDate) {
-              return 1;
-            }
-            if (a.dueTime && b.dueTime && a.dueTime !== b.dueTime) {
-              return a.dueTime.localeCompare(b.dueTime);
-            }
-            return b.createdAtMs - a.createdAtMs;
-          }
-          return b.updatedAtMs - a.updatedAtMs;
-        });
-
-        setTasks(nextTasks);
+        setTasks(sortTasks(nextTasks));
         setLoading(false);
       },
       (error) => {
@@ -154,7 +225,7 @@ export function useTasks() {
     );
 
     return () => unsubscribe();
-  }, [authReady, user]);
+  }, [authReady, user, isGuest]);
 
   const setPending = (id: string, isPending: boolean) => {
     setPendingIds((prev) => {
@@ -169,18 +240,41 @@ export function useTasks() {
 
   const addTask = useCallback(
     async (input: TaskInput): Promise<boolean> => {
+      const validationError = validateTaskInput(input);
+      if (validationError) {
+        setActionError(validationError);
+        return false;
+      }
+
+      if (isGuest && !user) {
+        setActionError(null);
+        const now = Date.now();
+        const newTask: Task = {
+          id: makeGuestTaskId(),
+          ownerId: GUEST_OWNER_ID,
+          title: sanitizeTaskTitle(input.title),
+          completed: false,
+          priority: input.priority,
+          dueDate: input.dueDate ? input.dueDate : null,
+          dueTime: input.dueTime ? input.dueTime : null,
+          category: input.category,
+          createdAtMs: now,
+          updatedAtMs: now,
+        };
+        setTasks((prev) => {
+          const next = sortTasks([newTask, ...prev]);
+          writeGuestTasks(next);
+          return next;
+        });
+        return true;
+      }
+
       if (!user) {
         setActionError('You must be signed in to add tasks.');
         return false;
       }
       if (!TASK_CONSTRAINTS.OWNER_ID_PATTERN.test(user.uid)) {
         setActionError('Invalid account identifier.');
-        return false;
-      }
-
-      const validationError = validateTaskInput(input);
-      if (validationError) {
-        setActionError(validationError);
         return false;
       }
 
@@ -207,19 +301,11 @@ export function useTasks() {
         return false;
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   const addTasksBatch = useCallback(
     async (inputs: TaskInput[]): Promise<boolean> => {
-      if (!user) {
-        setActionError('You must be signed in to add tasks.');
-        return false;
-      }
-      if (!TASK_CONSTRAINTS.OWNER_ID_PATTERN.test(user.uid)) {
-        setActionError('Invalid account identifier.');
-        return false;
-      }
       if (inputs.length === 0) {
         return false;
       }
@@ -230,6 +316,38 @@ export function useTasks() {
           setActionError(err);
           return false;
         }
+      }
+
+      if (isGuest && !user) {
+        setActionError(null);
+        const now = Date.now();
+        const created: Task[] = inputs.map((item, idx) => ({
+          id: makeGuestTaskId(),
+          ownerId: GUEST_OWNER_ID,
+          title: sanitizeTaskTitle(item.title),
+          completed: false,
+          priority: item.priority,
+          dueDate: item.dueDate ? item.dueDate : null,
+          dueTime: item.dueTime ? item.dueTime : null,
+          category: item.category,
+          createdAtMs: now + idx,
+          updatedAtMs: now + idx,
+        }));
+        setTasks((prev) => {
+          const next = sortTasks([...created, ...prev]);
+          writeGuestTasks(next);
+          return next;
+        });
+        return true;
+      }
+
+      if (!user) {
+        setActionError('You must be signed in to add tasks.');
+        return false;
+      }
+      if (!TASK_CONSTRAINTS.OWNER_ID_PATTERN.test(user.uid)) {
+        setActionError('Invalid account identifier.');
+        return false;
       }
 
       setActionError(null);
@@ -261,11 +379,27 @@ export function useTasks() {
         return false;
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   const toggleTask = useCallback(
     async (task: Task): Promise<void> => {
+      if (isGuest && !user) {
+        setActionError(null);
+        setTasks((prev) => {
+          const next = sortTasks(
+            prev.map((item) =>
+              item.id === task.id
+                ? { ...item, completed: !item.completed, updatedAtMs: Date.now() }
+                : item
+            )
+          );
+          writeGuestTasks(next);
+          return next;
+        });
+        return;
+      }
+
       if (!user || task.ownerId !== user.uid) {
         return;
       }
@@ -287,17 +421,42 @@ export function useTasks() {
         setPending(task.id, false);
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   const updateTask = useCallback(
     async (task: Task, input: TaskInput): Promise<boolean> => {
-      if (!user || task.ownerId !== user.uid) {
-        return false;
-      }
       const validationError = validateTaskInput(input);
       if (validationError) {
         setActionError(validationError);
+        return false;
+      }
+
+      if (isGuest && !user) {
+        setActionError(null);
+        setTasks((prev) => {
+          const next = sortTasks(
+            prev.map((item) =>
+              item.id === task.id
+                ? {
+                    ...item,
+                    title: sanitizeTaskTitle(input.title),
+                    priority: input.priority,
+                    dueDate: input.dueDate ? input.dueDate : null,
+                    dueTime: input.dueTime ? input.dueTime : null,
+                    category: input.category,
+                    updatedAtMs: Date.now(),
+                  }
+                : item
+            )
+          );
+          writeGuestTasks(next);
+          return next;
+        });
+        return true;
+      }
+
+      if (!user || task.ownerId !== user.uid) {
         return false;
       }
 
@@ -325,11 +484,21 @@ export function useTasks() {
         setPending(task.id, false);
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   const deleteTask = useCallback(
     async (task: Task): Promise<void> => {
+      if (isGuest && !user) {
+        setActionError(null);
+        setTasks((prev) => {
+          const next = prev.filter((item) => item.id !== task.id);
+          writeGuestTasks(next);
+          return next;
+        });
+        return;
+      }
+
       if (!user || task.ownerId !== user.uid) {
         return;
       }
@@ -348,7 +517,7 @@ export function useTasks() {
         setPending(task.id, false);
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   const counts = useMemo(() => {
@@ -448,6 +617,22 @@ export function useTasks() {
 
   const restoreTask = useCallback(
     async (task: Task): Promise<boolean> => {
+      if (isGuest && !user) {
+        setActionError(null);
+        setTasks((prev) => {
+          const restored: Task = {
+            ...task,
+            id: makeGuestTaskId(),
+            ownerId: GUEST_OWNER_ID,
+            updatedAtMs: Date.now(),
+          };
+          const next = sortTasks([restored, ...prev]);
+          writeGuestTasks(next);
+          return next;
+        });
+        return true;
+      }
+
       if (!user || task.ownerId !== user.uid) {
         return false;
       }
@@ -474,7 +659,7 @@ export function useTasks() {
         return false;
       }
     },
-    [user]
+    [user, isGuest]
   );
 
   return {

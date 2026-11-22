@@ -14,9 +14,10 @@ This repository contains two practical projects:
   - [Database Schema](#database-schema)
   - [How to Run and Deploy](#how-to-run-and-deploy)
 - [Project 2: Daab Voice ToDoList Recognition](#2-project-daab-voice-todolist-recognition)
-  - [Architecture & Technical Specifications](#architecture--technical-specifications)
+  - [User Interface](#user-interface)
+  - [Architecture & Technical Specifications](#architecture--technical-specifications-1)
   - [System Overview](#system-overview)
-  - [File Breakdown](#file-breakdown-1)
+  - [File Breakdown](#file-breakdown)
   - [API Endpoints](#api-endpoints)
   - [How to Run](#how-to-run)
 
@@ -28,6 +29,7 @@ This repository contains two practical projects:
 Masar-Google-S1/
 ├── google-cloud-serverless-app/       # Document processing pipeline (Cloud Run, Eventarc, BigQuery)
 ├── Daab-Voice-TodoList-Recognition/   # Voice task manager (React 19, Express, Gemini API, Firebase)
+├── docs/images/                       # Project screenshots and assets
 ├── .gitignore                         # Git ignore file
 ├── .gitattributes                     # Git attributes configuration
 └── LICENSE                            # License
@@ -156,7 +158,19 @@ streamlit run app_dashboard.py
 
 ## 2. Project: Daab Voice ToDoList Recognition
 
+<p align="center">
+  <img src="docs/images/daab-logo.png" alt="Daab Logo" width="160"/>
+</p>
+
 A web application that takes voice dictation or text input, uses the Google Gemini API to extract tasks and dates, and stores them in Firebase Firestore.
+
+### User Interface:
+
+#### Authentication & Landing Page
+![Daab Login & Landing](docs/images/daab-login.png)
+
+#### Main Application Workspace
+![Daab Application Workspace](docs/images/daab-app.png)
 
 ### Architecture & Technical Specifications:
 

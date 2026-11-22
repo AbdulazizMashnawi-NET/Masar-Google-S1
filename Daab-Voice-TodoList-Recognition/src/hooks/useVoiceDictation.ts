@@ -49,6 +49,15 @@ function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null 
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
+function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
 function hasMediaRecorderSupport(): boolean {
   return (
     typeof navigator !== 'undefined' &&
@@ -110,7 +119,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
   );
   const [language, setLanguage] = useState<VoiceLanguage>(speechLocale);
   const [mode, setMode] = useState<VoiceCaptureMode>(() =>
-    getSpeechRecognitionConstructor() ? 'speech' : 'recorder'
+    getSpeechRecognitionConstructor() && !isEmbeddedIframe() ? 'speech' : 'recorder'
   );
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -121,10 +130,11 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const speechBlockedRef = useRef(false);
+  const speechBlockedRef = useRef<boolean>(isEmbeddedIframe());
   const finalBufferRef = useRef('');
   const latestBufferRef = useRef('');
-  const manualStopRef = useRef(false);
+  const hadSpeechErrorRef = useRef(false);
+  const startTokenRef = useRef(0);
   const activeLangRef = useRef<VoiceLanguage>(speechLocale);
   const onCompleteRef = useRef(onTranscriptComplete);
   const voiceErrorsRef = useRef(t.voiceErrors);
@@ -153,6 +163,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
   }, []);
 
   const cleanupAll = useCallback(() => {
+    startTokenRef.current += 1;
     if (recognitionRef.current) {
       recognitionRef.current.onstart = null;
       recognitionRef.current.onresult = null;
@@ -195,6 +206,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
         return;
       }
 
+      const token = ++startTokenRef.current;
       setMode('recorder');
       setError(null);
       setTranscript('');
@@ -203,6 +215,12 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (token !== startTokenRef.current) {
+          for (const track of stream.getTracks()) {
+            track.stop();
+          }
+          return;
+        }
         mediaStreamRef.current = stream;
 
         const preferredMime = pickAudioMimeType();
@@ -234,7 +252,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
           setListening(false);
 
           const blob = new Blob(chunks, { type: mimeType });
-          if (blob.size === 0) {
+          if (blob.size < 100) {
             setError(voiceErrorsRef.current.noSpeech);
             return;
           }
@@ -265,7 +283,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
   );
 
   const stopListening = useCallback(() => {
-    manualStopRef.current = true;
+    startTokenRef.current += 1;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -279,8 +297,11 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
       } catch {
         // Ignore stop errors
       }
+    } else if (!recognitionRef.current) {
+      stopMediaStream();
+      setListening(false);
     }
-  }, []);
+  }, [stopMediaStream]);
 
   const startListening = useCallback(
     (overrideLang?: VoiceLanguage) => {
@@ -292,7 +313,12 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
       setTranscript('');
       finalBufferRef.current = '';
       latestBufferRef.current = '';
-      manualStopRef.current = false;
+      hadSpeechErrorRef.current = false;
+
+      if (typeof window !== 'undefined' && window.isSecureContext === false) {
+        setError(voiceErrorsRef.current.unsupported);
+        return;
+      }
 
       const RecognitionCtor = getSpeechRecognitionConstructor();
       if (!RecognitionCtor || speechBlockedRef.current) {
@@ -343,7 +369,8 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
         if (
           (event.error === 'network' ||
             event.error === 'service-not-allowed' ||
-            event.error === 'language-not-supported') &&
+            event.error === 'language-not-supported' ||
+            event.error === 'not-allowed') &&
           hasMediaRecorderSupport()
         ) {
           speechBlockedRef.current = true;
@@ -361,6 +388,7 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
           return;
         }
 
+        hadSpeechErrorRef.current = true;
         setError(mapSpeechError(event.error, voiceErrorsRef.current));
       };
 
@@ -370,8 +398,8 @@ export function useVoiceDictation(onTranscriptComplete: (transcript: string) => 
         const captured = (finalBufferRef.current || latestBufferRef.current).trim();
         if (captured) {
           onCompleteRef.current(captured);
-        } else if (manualStopRef.current) {
-          setError(null);
+        } else if (!hadSpeechErrorRef.current) {
+          setError(voiceErrorsRef.current.noSpeech);
         }
       };
 

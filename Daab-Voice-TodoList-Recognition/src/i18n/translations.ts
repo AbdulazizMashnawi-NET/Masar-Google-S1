@@ -20,6 +20,9 @@ export interface Translations {
     openMenuAria: string;
     accountSettingsAria: string;
     signOut: string;
+    exitGuest: string;
+    guestBadge: string;
+    guestName: string;
     accountFallback: string;
     summaryCounts: (active: number, completed: number) => string;
   };
@@ -51,6 +54,9 @@ export interface Translations {
     dismiss: string;
     connectingGoogle: string;
     continueGoogle: string;
+    orDivider: string;
+    tryGuest: string;
+    guestHint: string;
     footerNote: string;
     privacyPolicy: string;
   };
@@ -149,6 +155,10 @@ export interface Translations {
     confirmDeleteBtn: string;
     deletingBtn: string;
     cancel: string;
+    guestNoteTitle: string;
+    guestNoteBody: string;
+    clearGuestDataBtn: string;
+    clearedGuestDataMsg: string;
   };
   validation: {
     titleRequired: string;
@@ -189,6 +199,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       openMenuAria: 'Open filters and account menu',
       accountSettingsAria: 'Account and privacy settings',
       signOut: 'Sign out',
+      exitGuest: 'Exit Guest',
+      guestBadge: 'Guest Mode',
+      guestName: 'Guest Tester',
       accountFallback: 'Account',
       summaryCounts: (active, completed) => `${active} active · ${completed} completed`,
     },
@@ -268,6 +281,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       dismiss: 'Dismiss',
       connectingGoogle: 'Connecting to Google...',
       continueGoogle: 'Continue with Google',
+      orDivider: 'or',
+      tryGuest: 'Try as Guest',
+      guestHint: 'Test voice dictation, AI parsing, and tasks locally without signing in.',
       footerNote: 'Daab personal task workspace · Authenticated via Google Sign-In',
       privacyPolicy: 'Privacy Policy',
     },
@@ -391,6 +407,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       confirmDeleteBtn: 'Confirm permanent deletion',
       deletingBtn: 'Deleting account...',
       cancel: 'Cancel',
+      guestNoteTitle: 'Guest test mode active',
+      guestNoteBody:
+        'You are currently testing Daab in Guest Mode. Tasks are saved locally in this browser only and are not synced to Cloud Firestore.',
+      clearGuestDataBtn: 'Clear local guest tasks',
+      clearedGuestDataMsg: 'Local guest tasks cleared.',
     },
     validation: {
       titleRequired: 'Please enter a task title.',
@@ -430,6 +451,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       openMenuAria: 'فتح قائمة التصفية والحساب',
       accountSettingsAria: 'إعدادات الحساب والخصوصية',
       signOut: 'تسجيل الخروج',
+      exitGuest: 'الخروج من وضع الضيف',
+      guestBadge: 'وضع الضيف',
+      guestName: 'مستخدم تجريبي',
       accountFallback: 'الحساب',
       summaryCounts: (active, completed) => `${active} نشطة · ${completed} مكتملة`,
     },
@@ -508,6 +532,9 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       dismiss: 'إغلاق',
       connectingGoogle: 'جاري الاتصال بـ Google...',
       continueGoogle: 'المتابعة عبر Google',
+      orDivider: 'أو',
+      tryGuest: 'تجربة كضيف',
+      guestHint: 'اختبر الإملاء الصوتي والتحليل الذكي وإدارة المهام محلياً دون تسجيل دخول.',
       footerNote: 'مساحة مهام دأب الشخصية · موثقة عبر تسجيل الدخول من Google',
       privacyPolicy: 'سياسة الخصوصية',
     },
@@ -633,6 +660,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       confirmDeleteBtn: 'تأكيد الحذف النهائي',
       deletingBtn: 'جاري حذف الحساب...',
       cancel: 'إلغاء',
+      guestNoteTitle: 'وضع التجربة كضيف نشط',
+      guestNoteBody:
+        'أنت تستخدم دأب الآن في وضع الضيف. تُحفظ المهام محلياً في هذا المتصفح فقط ولا تتم مزامنتها مع Cloud Firestore.',
+      clearGuestDataBtn: 'مسح مهام الضيف المحلية',
+      clearedGuestDataMsg: 'تم مسح مهام الضيف المحلية.',
     },
     validation: {
       titleRequired: 'يرجى إدخال عنوان المهمة.',

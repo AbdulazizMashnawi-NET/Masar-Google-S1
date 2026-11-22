@@ -75,18 +75,69 @@ function sanitizeParsedTasks(raw: unknown): ParsedTaskDto[] {
   return sanitized;
 }
 
+const ALLOWED_AUDIO_MIMES = new Set([
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/wav',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/aac',
+  'audio/flac',
+]);
+
+function isTransientGeminiError(message: string): boolean {
+  return (
+    message.includes('503') ||
+    message.includes('UNAVAILABLE') ||
+    message.includes('high demand') ||
+    message.includes('500') ||
+    message.includes('INTERNAL') ||
+    message.includes('timed out') ||
+    message.includes('ECONNRESET') ||
+    message.includes('fetch failed')
+  );
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function callWithRetry<T>(fn: () => Promise<T>, label: string, timeoutMs = 15_000): Promise<T> {
+  const delays = [0, 500, 1200];
+  let lastError: unknown;
+  for (let i = 0; i < delays.length; i += 1) {
+    if (delays[i] > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delays[i]));
+    }
+    try {
+      return await withTimeout(fn(), timeoutMs, label);
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!isTransientGeminiError(msg) || i === delays.length - 1) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '15mb' }));
-
-  const ALLOWED_AUDIO_MIMES = new Set([
-    'audio/webm',
-    'audio/mp4',
-    'audio/ogg',
-    'audio/wav',
-    'audio/mpeg',
-    'audio/mp3',
-  ]);
 
   app.post('/api/transcribe-audio', async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -127,22 +178,27 @@ async function startServer() {
         },
       });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: audioBase64,
-              },
+      const response = await callWithRetry(
+        () =>
+          ai.models.generateContent({
+            model: 'gemini-3.5-transcribe',
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType,
+                    data: audioBase64,
+                  },
+                },
+                {
+                  text: `Transcribe this spoken voice note accurately in ${language}. Return only the spoken words as plain text, with no extra commentary or quotation marks.`,
+                },
+              ],
             },
-            {
-              text: `Transcribe this spoken voice note accurately in ${language}. Return only the spoken words as plain text, with no extra commentary or quotation marks.`,
-            },
-          ],
-        },
-      });
+          }),
+        'Audio transcription',
+        20_000
+      );
 
       const transcript = (response.text ?? '').trim();
       if (!transcript) {
@@ -219,60 +275,92 @@ async function startServer() {
         },
       });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Current local date: ${todayIso} (${dayOfWeek}).\n\nParse the following text or voice transcript into structured tasks:\n"""\n${text}\n"""`,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction:
-            'You are an executive bilingual (Arabic and English) task extraction assistant. ' +
-            'Split messy paragraphs, emails, or spoken voice transcripts into distinct, actionable tasks. ' +
-            'Rules:\n' +
-            '1. title: Clean, concise actionable task title in the SAME language as that clause (Arabic or English). Remove scheduling/urgency filler words (like "لازم", "بكره الصباح", "I need to", "tomorrow at 10 AM", "urgent") when captured in priority/dueDate/dueTime. Max 200 characters.\n' +
-            '2. priority: "high" for urgency/must-do words (لازم، ضروري، عاجل، فوراً، مهم، urgent, asap, deadline, critical, must), "low" for optional/later cues (لاحقاً، لو في وقت، maybe, someday, optional, low priority), otherwise "medium".\n' +
-            '3. dueDate: Exact YYYY-MM-DD relative to the provided Current local date (e.g., "بكره"/"غداً"/"tomorrow" = +1 day; "اليوم"/"today" = todayIso; "next Monday" = upcoming Monday). Return "" if no date is mentioned or implied.\n' +
-            '4. dueTime: Exact 24-hour HH:MM if a time or part-of-day is mentioned ("الصباح"/"morning" -> "09:00", "الظهر"/"العصر"/"afternoon" -> "14:00", "المساء"/"evening" -> "19:00", "10 AM" -> "10:00", "3:30 PM" -> "15:30"). Return "" if no time is mentioned.\n' +
-            '5. category: Strictly one of "work" (reports, meetings, emails, colleagues, projects), "finance" (bills, utilities, electricity, invoices, payments, bank), "health" (doctor, clinic, pharmacy, workout, gym), or "personal" (errands, home, family, general).',
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              tasks: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    title: {
-                      type: Type.STRING,
-                      description: 'Clean actionable task title in the input language.',
-                    },
-                    priority: {
-                      type: Type.STRING,
-                      description: 'Priority level: high, medium, or low.',
-                      enum: ['high', 'medium', 'low'],
-                    },
-                    dueDate: {
-                      type: Type.STRING,
-                      description: 'Due date in YYYY-MM-DD format, or empty string if none.',
-                    },
-                    dueTime: {
-                      type: Type.STRING,
-                      description: 'Due time in 24-hour HH:MM format, or empty string if none.',
-                    },
-                    category: {
-                      type: Type.STRING,
-                      description: 'Category: work, finance, health, or personal.',
-                      enum: ['work', 'finance', 'health', 'personal'],
-                    },
+      const parseConfig = {
+        systemInstruction:
+          'You are an executive bilingual (Arabic and English) task extraction assistant. ' +
+          'Split messy paragraphs, emails, or spoken voice transcripts into distinct, actionable tasks. ' +
+          'Rules:\n' +
+          '1. title: Clean, concise actionable task title in the SAME language as that clause (Arabic or English). Remove scheduling/urgency filler words (like "لازم", "بكره الصباح", "I need to", "tomorrow at 10 AM", "urgent") when captured in priority/dueDate/dueTime. Max 200 characters.\n' +
+          '2. priority: "high" for urgency/must-do words (لازم، ضروري، عاجل، فوراً، مهم، urgent, asap, deadline, critical, must), "low" for optional/later cues (لاحقاً، لو في وقت، maybe, someday, optional, low priority), otherwise "medium".\n' +
+          '3. dueDate: Exact YYYY-MM-DD relative to the provided Current local date (e.g., "بكره"/"غداً"/"tomorrow" = +1 day; "اليوم"/"today" = todayIso; "next Monday" = upcoming Monday). Return "" if no date is mentioned or implied.\n' +
+          '4. dueTime: Exact 24-hour HH:MM if a time or part-of-day is mentioned ("الصباح"/"morning" -> "09:00", "الظهر"/"العصر"/"afternoon" -> "14:00", "المساء"/"evening" -> "19:00", "10 AM" -> "10:00", "3:30 PM" -> "15:30"). Return "" if no time is mentioned.\n' +
+          '5. category: Strictly one of "work" (reports, meetings, emails, colleagues, projects), "finance" (bills, utilities, electricity, invoices, payments, bank), "health" (doctor, clinic, pharmacy, workout, gym), or "personal" (errands, home, family, general).',
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            tasks: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: {
+                    type: Type.STRING,
+                    description: 'Clean actionable task title in the input language.',
                   },
-                  required: ['title', 'priority', 'dueDate', 'dueTime', 'category'],
+                  priority: {
+                    type: Type.STRING,
+                    description: 'Priority level: high, medium, or low.',
+                    enum: ['high', 'medium', 'low'],
+                  },
+                  dueDate: {
+                    type: Type.STRING,
+                    description: 'Due date in YYYY-MM-DD format, or empty string if none.',
+                  },
+                  dueTime: {
+                    type: Type.STRING,
+                    description: 'Due time in 24-hour HH:MM format, or empty string if none.',
+                  },
+                  category: {
+                    type: Type.STRING,
+                    description: 'Category: work, finance, health, or personal.',
+                    enum: ['work', 'finance', 'health', 'personal'],
+                  },
                 },
+                required: ['title', 'priority', 'dueDate', 'dueTime', 'category'],
               },
             },
-            required: ['tasks'],
           },
+          required: ['tasks'],
         },
-      });
+      };
+
+      const contents = `Current local date: ${todayIso} (${dayOfWeek}).\n\nParse the following text or voice transcript into structured tasks:\n"""\n${text}\n"""`;
+
+      let response;
+      try {
+        response = await withTimeout(
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents,
+            config: {
+              ...parseConfig,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          }),
+          8_000,
+          'Task parsing (primary)'
+        );
+      } catch (primaryErr) {
+        const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+        if (!isTransientGeminiError(primaryMsg)) {
+          throw primaryErr;
+        }
+        console.warn('Primary parse model unavailable, falling back to gemini-3.1-flash-lite:', primaryMsg);
+        response = await callWithRetry(
+          () =>
+            ai.models.generateContent({
+              model: 'gemini-3.1-flash-lite',
+              contents,
+              config: {
+                ...parseConfig,
+                thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+              },
+            }),
+          'Task parsing (fallback)',
+          10_000
+        );
+      }
 
       const rawText = (response.text ?? '{}').trim();
       const parsedJson = JSON.parse(rawText) as { tasks?: unknown };

@@ -17,13 +17,13 @@ export function BrandLogo({ size = 'md' }: BrandLogoProps) {
   return (
     <span className="inline-flex items-center shrink-0 select-none">
       <img
-        src="/assets/aistudio/daab-logo-light_897507b2.svg"
+        src="/assets/aistudio/daab-logo-light_a6229009.svg"
         alt={t.brandName}
         style={{ height: `${height}px`, width: 'auto' }}
         className="block dark:hidden shrink-0 object-contain"
       />
       <img
-        src="/assets/aistudio/daab-logo-dark_034de0eb.svg"
+        src="/assets/aistudio/daab-logo-dark_6a46e5f3.svg"
         alt={t.brandName}
         style={{ height: `${height}px`, width: 'auto' }}
         className="hidden dark:block shrink-0 object-contain"
