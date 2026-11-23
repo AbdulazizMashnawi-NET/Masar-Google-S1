@@ -1,10 +1,10 @@
 # Masar-Google-S1
 > Google Track (Phase 1) - Project Repository
 
-This repository contains two practical projects and one project currently in progress:
+This repository contains three practical projects developed for the Google Cloud & AI Track (Season 1):
 1. Google Cloud Serverless Document Pipeline (Python / GCP)
 2. Daab Voice ToDoList Recognition (React / Node / Gemini / Firebase)
-3. Project 3 - In Progress
+3. AI Agents ADK - Personal Assistant (Google ADK / Gemini 3.8 Flash / Python)
 
 ---
 
@@ -21,7 +21,12 @@ This repository contains two practical projects and one project currently in pro
   - [File Breakdown](#file-breakdown)
   - [API Endpoints](#api-endpoints)
   - [How to Run](#how-to-run)
-- [Project 3: In Progress](#3-project-3-in-progress)
+- [Project 3: AI Agents ADK - Personal Assistant](#3-project-ai-agents-adk---personal-assistant)
+  - [User Interface & Observability](#user-interface--observability)
+  - [Architecture & Technical Specifications](#architecture--technical-specifications-2)
+  - [System Overview & Observability](#system-overview--observability)
+  - [File Breakdown](#file-breakdown-1)
+  - [How to Run](#how-to-run-1)
 
 ---
 
@@ -31,6 +36,7 @@ This repository contains two practical projects and one project currently in pro
 Masar-Google-S1/
 ├── google-cloud-serverless-app/       # Document processing pipeline (Cloud Run, Eventarc, BigQuery)
 ├── Daab-Voice-TodoList-Recognition/   # Voice task manager (React 19, Express, Gemini API, Firebase)
+├── ai-agents-adk/                     # Conversational AI agent using Google Agent Development Kit (ADK)
 ├── docs/images/                       # Project screenshots and assets
 ├── .gitignore                         # Git ignore file
 ├── .gitattributes                     # Git attributes configuration
@@ -239,11 +245,66 @@ npm run dev
 
 ---
 
-## 3. Project 3: In Progress
+## 3. Project: AI Agents ADK - Personal Assistant
 
-**Status:** In Progress
+### User Interface & Observability
+![ADK Web Interface](docs/images/Agent-chat.png)
 
-Project scope and implementation details will be added as development progresses.
+### Architecture & Technical Specifications:
+
+#### 1. System Architecture Overview
+An intelligent conversational agent built using Google's **Agent Development Kit (ADK)** and powered by **Gemini 3.8 Flash**. The agent utilizes a structured LLM Agent architecture designed for modularity, event tracking, and full trace evaluation.
+
+```text
+[User / Client Session]
+        │
+        ▼ (HTTP / WebSocket)
+ADK Runtime Engine (adk web)
+        │
+        ▼
+   root_agent (LLM Agent)
+   ├── Model: gemini-3.8-flash
+   ├── Agent Role: personal_assistant
+   ├── Core Instruction: Answer user questions accurately and concisely
+   └── Observability Layer: Event Log, Invocation Traces, State Inspection
+```
+
+#### 2. Framework & Models
+| Component | Technology | Configuration Details | Purpose |
+| :--- | :--- | :--- | :--- |
+| Agent Framework | Google ADK (`google-adk`) | Version `>= 2.14.0` | Orchestrates agent lifecycle, session context, tools, and evals. |
+| LLM Foundation | Gemini 3.8 Flash | `gemini-3.8-flash` | High-speed, high-intelligence reasoning and response generation. |
+| Web Environment | ADK Web UI | Local development server | Interactive playground for real-time testing, event tracing, and state inspection. |
+
+#### 3. System Overview & Observability:
+- **Modular Agent Design:** Implemented as a Python package (`personal_assistant`) exposing a standalone `root_agent` instance via `__init__.py`.
+- **Event-Driven Execution:** Every interaction creates distinct invocation events tracked in real time.
+- **Observability & Inspection:**
+  - **Traces:** Deep inspect model prompts, token usage, latency, and function calling.
+  - **State Management:** Live view of session memory and conversation context.
+  - **Artifacts & Evals:** Integrated support for agent evaluation workflows.
+
+### File Breakdown:
+- `personal_assistant/agent.py`: Agent definition, model binding (`gemini-3.8-flash`), role configuration, and instructions.
+- `personal_assistant/__init__.py`: Package export file exposing `agent` module.
+- `personal_assistant/.gitignore`: Excludes environment variables (`.env`) and ADK cache (`.adk/`).
+- `.vscode/settings.json`: VS Code environment configurations.
+- `requirements.txt`: Python package requirements (`google-adk>=2.14.0`).
+- `README.md`: Dedicated project documentation.
+
+### How to Run:
+```bash
+cd ai-agents-adk
+pip install -r requirements.txt
+
+# Set Gemini API Key
+export GEMINI_API_KEY="your-api-key"
+# On Windows PowerShell:
+# $env:GEMINI_API_KEY="your-api-key"
+
+# Launch ADK Web Environment
+adk web personal_assistant
+```
 
 ---
 
