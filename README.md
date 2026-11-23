@@ -290,7 +290,6 @@ ADK Runtime Engine (adk web)
 - `personal_assistant/.gitignore`: Excludes environment variables (`.env`) and ADK cache (`.adk/`).
 - `.vscode/settings.json`: VS Code environment configurations.
 - `requirements.txt`: Python package requirements (`google-adk>=2.14.0`).
-- `README.md`: Dedicated project documentation.
 
 ### How to Run:
 ```bash
