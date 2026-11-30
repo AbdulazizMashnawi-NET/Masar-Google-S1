@@ -1,10 +1,11 @@
 # Masar-Google-S1
 > Google Track (Phase 1) - Project Repository
 
-This repository contains three practical projects developed for the Google Cloud & AI Track (Season 1):
+This repository contains four practical projects developed for the Google Cloud & AI Track (Season 1):
 1. Google Cloud Serverless Document Pipeline (Python / GCP)
 2. Daab Voice ToDoList Recognition (React / Node / Gemini / Firebase)
 3. AI Agents ADK - Personal Assistant (Google ADK / Gemini 3.8 Flash / Python)
+4. Deploy & Manage ADK Multi-Agent Service (Google ADK / Cloud Run / Cloud SQL / Cloud Trace)
 
 ---
 
@@ -27,6 +28,11 @@ This repository contains three practical projects developed for the Google Cloud
   - [System Overview & Observability](#system-overview--observability)
   - [File Breakdown](#file-breakdown-1)
   - [How to Run](#how-to-run-1)
+- [Project 4: Deploy & Manage ADK Multi-Agent Service on Cloud Run](#4-project-deploy--manage-adk-multi-agent-service-on-cloud-run)
+  - [User Interface & Multi-Agent Interaction](#user-interface--multi-agent-interaction)
+  - [Architecture & Technical Specifications](#architecture--technical-specifications-3)
+  - [File Breakdown](#file-breakdown-2)
+  - [How to Run and Deploy](#how-to-run-and-deploy-1)
 
 ---
 
@@ -37,6 +43,7 @@ Masar-Google-S1/
 ├── google-cloud-serverless-app/       # Document processing pipeline (Cloud Run, Eventarc, BigQuery)
 ├── Daab-Voice-TodoList-Recognition/   # Voice task manager (React 19, Express, Gemini API, Firebase)
 ├── ai-agents-adk/                     # Conversational AI agent using Google Agent Development Kit (ADK)
+├── deploy_and_manage_adk/             # Multi-agent ADK service deployed on Cloud Run with Cloud SQL & Cloud Trace
 ├── docs/images/                       # Project screenshots and assets
 ├── .gitignore                         # Git ignore file
 ├── .gitattributes                     # Git attributes configuration
@@ -303,6 +310,77 @@ export GEMINI_API_KEY="your-api-key"
 
 # Launch ADK Web Environment
 adk web personal_assistant
+```
+
+---
+
+## 4. Project: Deploy & Manage ADK Multi-Agent Service on Cloud Run
+
+### User Interface & Multi-Agent Interaction
+![ADK Cloud Run Multi-Agent Chat](docs/images/weather-agent-chat.png)
+
+### Architecture & Technical Specifications:
+
+#### 1. System Architecture Overview
+A production-ready multi-agent service built with Google's **Agent Development Kit (ADK)**, wrapped in a custom **FastAPI** server, containerized via Docker, and deployed to **Google Cloud Run**. The system uses **Cloud SQL (PostgreSQL)** for persistent session storage, **Cloud Trace** & **Cloud Logging** for end-to-end observability, and supports **auto-scaling** and **gradual traffic rollouts**.
+
+```text
+[Client / Web Dev UI / Locust Load Test]
+        │
+        ▼ (HTTPS / SSE: /run_sse, /dev-ui)
+Cloud Run Service: weather-agent (FastAPI + Uvicorn, concurrency=10, min=1)
+        │
+        ├──► root_agent (weather_agent — Gemini 3 Flash Preview)
+        │       ├──► sub_agent: weather_specialist (Tool: get_weather)
+        │       └──► sub_agent: outfit_advisor (Clothing & Activity Advice)
+        │
+        ├──► Cloud SQL PostgreSQL (SESSION_SERVICE_URI via pg8000 Unix socket)
+        └──► Cloud Trace & Cloud Logging (OpenTelemetry spans & /feedback logs)
+```
+
+#### 2. Infrastructure & Framework Components
+| Component | Technology / GCP Service | Configuration Details | Technical Purpose |
+| :--- | :--- | :--- | :--- |
+| Agent Framework | Google ADK (`google-adk`) | Version `>= 1.17.0` | Orchestrates multi-agent delegation (`root_agent` & `sub_agents`) and tool execution. |
+| LLM Foundation | Gemini 3 Flash Preview | `gemini-3-flash-preview` (`global` endpoint) | Powers reasoning, tool calling, and multi-agent coordination via Vertex AI. |
+| API Server | FastAPI + Uvicorn | `server.py` (`get_fast_api_app`) | Exposes ADK web UI, SSE streaming (`/run_sse`), and custom `/feedback` endpoint. |
+| Session Database | Cloud SQL (PostgreSQL) | `pg8000` over `/cloudsql/<CONN>/.s.PGSQL.5432` | Persists conversation sessions and state across container restarts and scaling. |
+| Compute & Scaling | Cloud Run | `--region us-central1`, `--concurrency 10`, `--min 1` | Auto-scales container instances under load and supports zero-downtime canary rollouts. |
+| Observability | Cloud Trace & Logging | `trace_to_cloud=True`, `google-cloud-logging` | Captures nested OpenTelemetry spans (`agent_run`, LLM calls, tool calls) and structured logs. |
+
+#### 3. Multi-Agent Workflow & Production Operations
+- **Multi-Agent Delegation:** `weather_agent` coordinates two specialized sub-agents—`weather_specialist` (fetches city weather via `get_weather`) and `outfit_advisor` (recommends clothing and activities based on the weather).
+- **Persistent Sessions:** Configured via `SESSION_SERVICE_URI` in Cloud Run to store user sessions in Cloud SQL PostgreSQL (falling back to in-memory sessions locally when unset).
+- **Auto-Scaling & Load Testing:** Validated with `locust` (`load_test.py`) ramping up concurrent `/run_sse` requests against Cloud Run's `--concurrency 10` limit to observe automatic container scaling.
+- **Gradual Revision Rollouts:** Supports deploying new prompt/agent revisions with `--no-traffic` and shifting traffic percentages incrementally via Cloud Run Revisions.
+
+### File Breakdown:
+- `weather_agent/agent.py`: Defines `weather_specialist`, `outfit_advisor`, and coordinator `root_agent` using `gemini-3-flash-preview`.
+- `weather_agent/tool.py`: Implements the `get_weather` tool with structured Cloud Logging.
+- `weather_agent/__init__.py`: Exposes `root_agent` for ADK CLI and FastAPI discovery.
+- `server.py`: FastAPI entry point configuring `get_fast_api_app` with `trace_to_cloud=True`, `session_service_uri`, and a custom `POST /feedback` route.
+- `Dockerfile`: Containerizes the Python 3.12 application using `uv==0.7.13` (`uv sync --frozen`) and runs `uvicorn server:app` on port `8080`.
+- `deploy_to_cloudrun.sh`: Deploys the service to Cloud Run with Cloud SQL attachment and `SESSION_SERVICE_URI` environment configuration.
+- `load_test.py`: Locust load-testing script simulating concurrent user sessions and streaming `/run_sse` requests.
+- `pyproject.toml` & `uv.lock`: Dependency definitions (`google-adk`, `locust`, `pg8000`, `python-dotenv`).
+
+### How to Run and Deploy:
+
+Run locally with ADK Web UI:
+```bash
+cd deploy_and_manage_adk
+uv sync --frozen
+uv run adk web --port 8080
+```
+
+Deploy to Cloud Run (after setting `GOOGLE_CLOUD_PROJECT`, `DB_CONNECTION_NAME` and `DB_PASSWORD` in `.env`):
+```bash
+bash deploy_to_cloudrun.sh
+```
+
+Run Locust load test against the deployed Cloud Run service:
+```bash
+uv run locust -f load_test.py -H <SERVICE_URL> -u 60 -r 5 -t 120 --headless
 ```
 
 ---
